@@ -2,10 +2,10 @@
 
 Every change follows this path. Each step ends on its **done when**.
 
-1. **Pick up the issue.** Read it with the `gh` conventions in `issue-tracker.md`, along with the ADRs and glossary it links. Rename the session as the global CLAUDE.md describes.
+1. **Pick up the issue.** Read it with the `gh` conventions in `issue-tracker.md`, along with the ADRs and glossary it links. Rename the session to `issue: <issue title> - #<n>`.
    _Done when_ you can state what "done" means for the issue in its own words.
 
-2. **Grill if anything is open.** If the issue leaves a decision open, run `/grill-with-docs`. Post the settled decisions to the issue as a comment, and update `GLOSSARY.md` or `docs/adr/` as the `domain-modeling` skill says.
+2. **Grill if anything is open.** If the issue leaves a decision open, run the `mattpocock-skills:grill-with-docs` skill. Post the settled decisions to the issue as a comment, and update `GLOSSARY.md` or `docs/adr/` as the `mattpocock-skills:domain-modeling` skill says.
    _Done when_ no decision in the issue is left assumed.
 
 3. **Branch.** Work on `issue-<n>-<short-slug>`, cut from an up-to-date `main`.
@@ -28,4 +28,4 @@ Every change follows this path. Each step ends on its **done when**.
 
 8. **Merge.** The user merges. Afterwards, switch to `main`, pull, and delete the local branch.
 
-9. **Retro (optional).** After a session that hit friction (slow lookups, a mistake a check could have caught, a missing permission), run `/retro`. Turn what it finds into its own issue or PR.
+9. **Retro (optional).** After a session that hit friction (slow lookups, a mistake a check could have caught, a missing permission), run the `mattpocock-skills:retro` skill. Turn what it finds into its own issue or PR.
