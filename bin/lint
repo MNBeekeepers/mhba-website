@@ -15,36 +15,69 @@ theme=wp-content/themes/mhba
 fail=0
 bad() { printf 'FAIL %s\n' "$*"; fail=1; }
 
+# Tracked and new files matching a pattern, NUL-separated so names with spaces survive
+files() { git ls-files -z --cached --others --exclude-standard "$@"; }
+
 # JSON
-for f in $(git ls-files --cached --others --exclude-standard '*.json'); do
+while IFS= read -r -d '' f; do
 	python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null || bad "$f is not valid JSON"
-done
+done < <(files '*.json')
 
 # PHP syntax, with the local php or a php container
-php_files=$(git ls-files --cached --others --exclude-standard '*.php')
 if command -v php >/dev/null; then
 	php_lint() { php -l "$1"; }
 else
 	php_lint() { docker run --rm -v "$PWD:/app:ro" -w /app php:8.3-cli php -l "$1"; }
 fi
-for f in $php_files; do
+while IFS= read -r -d '' f; do
 	out=$(php_lint "$f" 2>&1) || bad "$f: $out"
-done
+done < <(files '*.php')
 
 # style.css: header comment only
-if sed '/\/\*/,/\*\//d' "$theme/style.css" | grep -q '[{}]'; then
-	bad "$theme/style.css has CSS rules; put styles in theme.json"
-fi
+python3 - "$theme/style.css" <<'EOF' || bad "$theme/style.css has CSS rules; put styles in theme.json"
+import re, sys
+css = re.sub(r"/\*.*?\*/", "", open(sys.argv[1]).read(), flags=re.S)
+sys.exit(1 if re.search(r"[{}]", css) else 0)
+EOF
 
 # Tokens only, no bundled assets
-for f in "$theme"/patterns/*.php "$theme"/templates/*.html "$theme"/parts/*.html; do
-	[[ -e "$f" ]] || continue
-	body=$(sed '/^<?php/,/^?>/d' "$f")
-	grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(' <<<"$body" | sed "s|^|$f: raw color (use a color token): |" | grep . && fail=1
-	grep -nE '[0-9.]+(px|em|pt|vw|vh)\b' <<<"$body" | grep -vE 'var:preset|--wp--preset' | sed "s|^|$f: raw size (use a size or spacing token): |" | grep . && fail=1
-	grep -nE 'font-family|fontFamily":"[^v]' <<<"$body" | sed "s|^|$f: raw font (use a font token): |" | grep . && fail=1
-	grep -nE 'get_(theme_file|template_directory|stylesheet_directory)_uri|/themes/mhba/|assets/' "$f" | sed "s|^|$f: bundled theme asset (editors add images from the Media Library): |" | grep . && fail=1
-done
+python3 - "$theme" <<'EOF' || fail=1
+import glob, json, re, sys
+
+theme = sys.argv[1]
+font_slugs = {f["slug"] for f in json.load(open(f"{theme}/theme.json"))["settings"]["typography"]["fontFamilies"]}
+blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))  # keeps line numbers
+
+HEX = r"#[0-9a-fA-F]{3,8}\b"
+rules = [
+    ("raw color (use a color token)", [
+        r'"(?!url"|href")[A-Za-z]+"\s*:\s*"' + HEX,  # block attribute value
+        r"(?<![\w-])(?:color|background(?:-color)?|border(?:-[a-z]+)?-color|border|fill|stroke|outline(?:-color)?)\s*:\s*[^;\"']*" + HEX,  # inline CSS
+        r"\b(?:rgba?|hsla?)\(",
+    ]),
+    ("raw size (use a size or spacing token)", [
+        r"(?<![\w#.-])\d*\.?\d+(?:(?:px|rem|em|pt|vw|vh)\b|%)",
+    ]),
+    ("raw font (use a font token)", [
+        r"font-family\s*:",
+        r'"fontFamily"\s*:\s*"(?!var:)(?!(?:' + "|".join(map(re.escape, font_slugs)) + r')")[^"]*"',
+    ]),
+]
+assets = r"get_(?:theme_file|template_directory|stylesheet_directory)_uri|/themes/mhba/|[\"'(=]\s*(?:\.{1,2}/|/)?assets/"
+
+failed = False
+for path in sorted(glob.glob(f"{theme}/patterns/*.php") + glob.glob(f"{theme}/templates/*.html") + glob.glob(f"{theme}/parts/*.html")):
+    raw = open(path).read()
+    body = re.sub(r"\A\s*<\?php.*?\?>", blank, raw, count=1, flags=re.S)  # the pattern header only
+    body = re.sub(r"var:preset\|[a-z-]+\|[a-z0-9-]+|var\(--wp--preset--[a-z0-9-]+\)", blank, body)
+    found = [(label, m) for label, pats in rules for p in pats for m in re.finditer(p, body)]
+    found += [("bundled theme asset (editors add images from the Media Library)", m) for m in re.finditer(assets, raw)]
+    for label, m in sorted(found, key=lambda x: x[1].start()):
+        line = body.count("\n", 0, m.start()) + 1
+        print(f"FAIL {path}:{line}: {label}: {m.group(0).strip()}")
+        failed = True
+sys.exit(1 if failed else 0)
+EOF
 
 # Pattern headers
 for f in "$theme"/patterns/*.php; do

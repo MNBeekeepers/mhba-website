@@ -27,17 +27,24 @@ page=$(mktemp)
 cleanup() { rm -f "$page"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-"${compose[@]}" up -d --quiet-pull db wordpress >/dev/null 2>&1
+die() { printf 'FAIL %s\n' "$1"; [[ -n "${2:-}" ]] && printf '%s\n' "$2"; exit 1; }
+
+out=$("${compose[@]}" up -d --quiet-pull db wordpress 2>&1) \
+	|| die "could not start WordPress in Docker (is port ${WP_PORT} free? set WP_PORT to use another)" "$out"
 
 # The WordPress image copies its files into the volume on first start, and the
 # database takes a moment; wait until WP-CLI can reach both.
+ready=false
 for _ in $(seq 1 60); do
-	wp db check >/dev/null 2>&1 && wp core version >/dev/null 2>&1 && break
+	if wp db check >/dev/null 2>&1 && wp core version >/dev/null 2>&1; then ready=true; break; fi
 	sleep 2
 done
+$ready || die "WordPress or its database did not come up within 2 minutes" "$("${compose[@]}" logs --tail 30 2>&1)"
 
-wp core is-installed >/dev/null 2>&1 || wp core install --url="$url" --title=MHBA \
-	--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email >/dev/null
+if ! wp core is-installed >/dev/null 2>&1; then
+	out=$(wp core install --url="$url" --title=MHBA --admin_user=admin --admin_password=admin \
+		--admin_email=admin@example.com --skip-email 2>&1) || die "WordPress install failed" "$out"
+fi
 echo "WordPress $(wp core version)"
 
 if out=$(wp theme activate mhba 2>&1); then note ok "theme switches on"; else note FAIL "theme switches on: $out"; fi
