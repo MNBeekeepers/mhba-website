@@ -1,6 +1,6 @@
 # mnbeekeepers.com rebuild
 
-Reimplementation of the website at mnbeekeepers.com. The current site is WordPress on Cloudways, fronted by Cloudflare services, and its pages are built with Beaver Builder. The Beaver Builder license is no longer available for this domain, so the new site is built without it.
+Reimplementation of the website at mnbeekeepers.com. The current site is WordPress on Cloudways, fronted by Cloudflare services, and its pages are built with Beaver Builder. The Beaver Builder license is no longer available for this domain, so the new site is built without it. The site stays on WordPress (it is easy for a future volunteer to manage), and every page must be moved off Beaver Builder before its license expires at the end of November 2027. See `docs/adr/0001-stay-on-wordpress-replace-beaver-builder.md`.
 
 Current priorities, in order:
 
