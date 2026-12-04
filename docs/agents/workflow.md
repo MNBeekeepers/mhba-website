@@ -20,10 +20,11 @@ Every change follows this path. Each step ends on its **done when**.
    CI runs both on every PR, and the PR is not ready while either fails. Block validity in the editor is the one thing neither checks: when a pattern or template changed, open the editor URL `bin/check-theme` prints and confirm that no block shows "This block contains unexpected or invalid content".
    _Done when_ both scripts exit 0 and the editor shows no invalid block.
 
-6. **Open the PR.** Commit with a message that says what changed and why, and ends with `(#<n>)`. Write the PR body with the `mattpocock-skills:pr` skill, **including when the PR is opened through the app's Create PR button or a generic create-PR command.** Put `Closes #<n>` above the template.
+6. **Open the PR.** Commit with a message that says what changed and why, and ends with `(#<n>)`. Write the PR body with the `mattpocock-skills:pr` skill (`/pr` means this skill), **including when the PR is opened through the app's Create PR button or a generic create-PR command.** Put `Closes #<n>` above the template.
    _Done when_ the PR is open and its body follows the `pr` template.
 
-7. **Review.** Run `/code-review` on the PR, and fix what it finds.
+7. **Review.** Review the branch with the `mattpocock-skills:code-review` skill (`/code-review` means this skill, not Claude Code's built-in one). It checks the change against the repo's standards and against the issue it came from. Fix what it finds.
+   _Done when_ every finding is fixed or answered on the PR.
 
 8. **Merge.** The user merges. Afterwards, switch to `main`, pull, and delete the local branch.
 

@@ -23,7 +23,7 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ### Workflow
 
-Every change goes issue → branch → `bin/lint` / `bin/check-theme` → PR → review. See `docs/agents/workflow.md`. Every PR body is written with the `mattpocock-skills:pr` skill, including PRs opened from the app's Create PR button.
+Every change goes issue → branch → `bin/lint` / `bin/check-theme` → PR → review. See `docs/agents/workflow.md`. Every PR body is written with the `mattpocock-skills:pr` skill, including PRs opened from the app's Create PR button. Reviews use the `mattpocock-skills:code-review` skill.
 
 ### Theme
 
