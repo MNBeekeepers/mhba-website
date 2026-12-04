@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Switches the MHBA theme on in a throwaway WordPress (Docker) and checks it:
+# no PHP warnings, the design token slugs and editor lock (check-theme.php),
+# and that the front end, 404 page and fonts load.
+#
+#   bin/check-theme          run, then remove the throwaway WordPress
+#   bin/check-theme --keep   leave it running and print the editor URL,
+#                            for checking block validity by hand
+#
+# Uses its own compose project and port, so it never touches a WordPress
+# you started yourself with `docker compose up`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+keep=false
+[[ "${1:-}" == "--keep" ]] && keep=true
+
+export WP_PORT="${WP_PORT:-8089}"
+url="http://localhost:${WP_PORT}"
+compose=(docker compose --progress quiet -p mhba-check)
+wp() { "${compose[@]}" run --rm -T cli wp "$@"; }
+
+fail=0
+note() { printf '%s %s\n' "$1" "$2"; [[ "$1" == FAIL ]] && fail=1; return 0; }
+
+page=$(mktemp)
+cleanup() { rm -f "$page"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+"${compose[@]}" up -d --quiet-pull db wordpress >/dev/null 2>&1
+
+# The WordPress image copies its files into the volume on first start, and the
+# database takes a moment; wait until WP-CLI can reach both.
+for _ in $(seq 1 60); do
+	wp db check >/dev/null 2>&1 && wp core version >/dev/null 2>&1 && break
+	sleep 2
+done
+
+wp core is-installed >/dev/null 2>&1 || wp core install --url="$url" --title=MHBA \
+	--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email >/dev/null
+echo "WordPress $(wp core version)"
+
+if out=$(wp theme activate mhba 2>&1); then note ok "theme switches on"; else note FAIL "theme switches on: $out"; fi
+
+# PHP notices and warnings from WP-CLI show up on its stderr, so run the
+# assertions with both streams captured.
+if out=$(wp eval-file /checks/check-theme.php 2>&1); then echo "$out"; else echo "$out"; fail=1; fi
+grep -qiE 'PHP (warning|notice|deprecated|fatal)|^(Warning|Notice|Deprecated|Fatal error):' <<<"$out" && note FAIL "PHP errors while loading the theme"
+
+status() { curl -s -o "$page" -w '%{http_code}' "$1"; }
+[[ $(status "$url/") == 200 ]] && note ok "home page loads" || note FAIL "home page loads"
+grep -qiE '<b>(warning|notice|deprecated|fatal error)</b>' "$page" && note FAIL "PHP errors on the home page"
+[[ $(status "$url/?p=999999") == 404 ]] && grep -q 'Page not found' "$page" \
+	&& note ok "404 template renders" || note FAIL "404 template renders"
+for font in wp-content/themes/mhba/assets/fonts/*.woff2; do
+	[[ $(curl -s -o /dev/null -w '%{http_code}' "$url/${font}") == 200 ]] && note ok "serves ${font##*/}" || note FAIL "serves ${font##*/}"
+done
+
+if "${compose[@]}" logs wordpress 2>&1 | grep -qiE 'PHP (warning|notice|deprecated|fatal)'; then
+	note FAIL "PHP errors in the web server log"
+fi
+
+if $keep; then
+	echo
+	echo "Still running. Check block validity in the editor (admin / admin):"
+	echo "  $url/wp-admin/post-new.php?post_type=page"
+	echo "  $url/wp-admin/site-editor.php"
+	echo "Remove it with: docker compose -p mhba-check down -v"
+fi
+
+exit $fail

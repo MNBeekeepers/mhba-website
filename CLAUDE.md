@@ -20,3 +20,11 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Workflow
+
+Every change goes issue → branch → `bin/lint` / `bin/check-theme` → PR → review. See `docs/agents/workflow.md`. Every PR body is written with the `mattpocock-skills:pr` skill, including PRs opened from the app's Create PR button.
+
+### Theme
+
+Before changing design tokens, section patterns or templates, read `wp-content/themes/mhba/README.md`.

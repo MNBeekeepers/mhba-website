@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Fast checks on the MHBA theme's files. No WordPress needed.
+#
+# - JSON files parse, PHP files have no syntax errors
+# - style.css holds only its header: styles belong in theme.json
+# - section patterns, templates and parts use design tokens only, and bundle
+#   no theme assets (the bridge plugin loads patterns while another theme is
+#   active; see wp-content/themes/mhba/README.md, "Writing a section pattern")
+# - every pattern has Slug: mhba/<file name> and Categories: mhba
+# - every font file has a license file beside it
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+theme=wp-content/themes/mhba
+fail=0
+bad() { printf 'FAIL %s\n' "$*"; fail=1; }
+
+# JSON
+for f in $(git ls-files --cached --others --exclude-standard '*.json'); do
+	python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null || bad "$f is not valid JSON"
+done
+
+# PHP syntax, with the local php or a php container
+php_files=$(git ls-files --cached --others --exclude-standard '*.php')
+if command -v php >/dev/null; then
+	php_lint() { php -l "$1"; }
+else
+	php_lint() { docker run --rm -v "$PWD:/app:ro" -w /app php:8.3-cli php -l "$1"; }
+fi
+for f in $php_files; do
+	out=$(php_lint "$f" 2>&1) || bad "$f: $out"
+done
+
+# style.css: header comment only
+if sed '/\/\*/,/\*\//d' "$theme/style.css" | grep -q '[{}]'; then
+	bad "$theme/style.css has CSS rules; put styles in theme.json"
+fi
+
+# Tokens only, no bundled assets
+for f in "$theme"/patterns/*.php "$theme"/templates/*.html "$theme"/parts/*.html; do
+	[[ -e "$f" ]] || continue
+	body=$(sed '/^<?php/,/^?>/d' "$f")
+	grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(' <<<"$body" | sed "s|^|$f: raw color (use a color token): |" | grep . && fail=1
+	grep -nE '[0-9.]+(px|em|pt|vw|vh)\b' <<<"$body" | grep -vE 'var:preset|--wp--preset' | sed "s|^|$f: raw size (use a size or spacing token): |" | grep . && fail=1
+	grep -nE 'font-family|fontFamily":"[^v]' <<<"$body" | sed "s|^|$f: raw font (use a font token): |" | grep . && fail=1
+	grep -nE 'get_(theme_file|template_directory|stylesheet_directory)_uri|/themes/mhba/|assets/' "$f" | sed "s|^|$f: bundled theme asset (editors add images from the Media Library): |" | grep . && fail=1
+done
+
+# Pattern headers
+for f in "$theme"/patterns/*.php; do
+	[[ -e "$f" ]] || continue
+	name=$(basename "$f" .php)
+	grep -qE "^ \* Slug: mhba/${name}\$" "$f" || bad "$f: needs ' * Slug: mhba/${name}'"
+	grep -qE '^ \* Categories:.*\bmhba\b' "$f" || bad "$f: needs ' * Categories: mhba'"
+done
+
+# Font licenses: roboto-slab-700.woff2 needs LICENSE-roboto-slab.txt
+for f in "$theme"/assets/fonts/*.{woff2,woff,ttf,otf}; do
+	[[ -e "$f" ]] || continue
+	family=$(basename "$f" | sed -E 's/-[0-9]{3}(-italic)?\.[a-z0-9]+$//')
+	[[ -e "$theme/assets/fonts/LICENSE-${family}.txt" ]] || bad "$f: no assets/fonts/LICENSE-${family}.txt"
+done
+
+if (( fail )); then echo "lint failed"; else echo "lint passed"; fi
+exit $fail

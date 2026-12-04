@@ -36,9 +36,13 @@ Until the cutover, the bridge plugin loads these patterns into the live site whi
 
 Editors fill patterns with content but don't restyle them.
 
+## Checking it
+
+`bin/lint` enforces the token and pattern rules above. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end. `bin/check-theme --keep` leaves it running, so you can check block validity in the editor. CI runs both on every PR.
+
 ## Trying it locally
 
-From the repo root:
+To keep a WordPress of your own running, from the repo root:
 
 ```bash
 docker compose up -d
