@@ -11,6 +11,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bin/lint
+      - run: bin/test-lint
+
+  schema:
+    # Runs in CI only, so nothing from pip runs on a developer's machine.
+    # The schema version matches the live site's WordPress (7.1).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jsonschema
+      - run: curl -sSfL -o "$RUNNER_TEMP/theme-schema.json" https://schemas.wp.org/wp/7.1/theme.json
+      - name: Validate theme.json against WordPress's schema
+        run: |
+          python - "$RUNNER_TEMP/theme-schema.json" wp-content/themes/mhba/theme.json <<'EOF'
+          import json, sys
+          from jsonschema import Draft7Validator
+          schema, data = (json.load(open(p)) for p in sys.argv[1:3])
+          errors = sorted(Draft7Validator(schema).iter_errors(data), key=lambda e: list(e.path))
+          for e in errors:
+              print(f"theme.json /{'/'.join(map(str, e.path))}: {e.message}")
+          sys.exit(1 if errors else 0)
+          EOF
 
   theme:
     runs-on: ubuntu-latest

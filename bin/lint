@@ -11,7 +11,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-theme=wp-content/themes/mhba
+# MHBA_THEME lets bin/test-lint point this at a throwaway copy of the theme.
+theme="${MHBA_THEME:-wp-content/themes/mhba}"
 fail=0
 bad() { printf 'FAIL %s\n' "$*"; fail=1; }
 

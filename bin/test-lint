@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Tests bin/lint itself against the fixtures in tests/lint/.
+#
+# Each fixture is added to a throwaway copy of the theme, and bin/lint runs on
+# that copy:
+#   tests/lint/good/*.php   section patterns that must pass
+#   tests/lint/bad/*.php    section patterns that must fail, printing every
+#                           " * Expect: <text>" line from the fixture's header
+#   tests/lint/bad/*.css    appended to style.css; must fail, printing the
+#                           text after "Expect:" in the fixture's comment
+#
+# Add a fixture whenever bin/lint gets a new rule or a bug in a rule is fixed.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fail=0
+
+run_lint() { # <fixture> -> prints lint output, returns lint's exit code
+	local theme="$work/theme"
+	rm -rf "$theme" && cp -r wp-content/themes/mhba "$theme"
+	case "$1" in
+		*.php) cp "$1" "$theme/patterns/" ;;
+		*.css) cat "$1" >>"$theme/style.css" ;;
+	esac
+	MHBA_THEME="$theme" bin/lint 2>&1
+}
+
+for f in tests/lint/good/*; do
+	if out=$(run_lint "$f"); then
+		echo "ok   $f passes"
+	else
+		echo "FAIL $f should pass, but lint said:"; echo "$out" | sed 's/^/       /'; fail=1
+	fi
+done
+
+for f in tests/lint/bad/*; do
+	out=$(run_lint "$f") && { echo "FAIL $f should fail, but lint passed"; fail=1; continue; }
+	missing=0
+	while IFS= read -r want; do
+		grep -qF -- "$want" <<<"$out" || { echo "FAIL $f: lint did not report: $want"; missing=1; fail=1; }
+	done < <(sed -nE 's/^.*Expect: (.*[^ */])[ */]*$/\1/p' "$f")
+	(( missing )) && echo "$out" | sed 's/^/       /' || echo "ok   $f fails as expected"
+done
+
+if (( fail )); then echo "test-lint failed"; else echo "test-lint passed"; fi
+exit $fail
