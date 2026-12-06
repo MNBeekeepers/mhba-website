@@ -8,15 +8,27 @@ There's no build step. You edit the files and they're deployed as they are.
 |---|---|
 | `theme.json` | Every design token (colors, fonts, type sizes, spacing, page widths) and the editor lock. This is the only place tokens are defined. |
 | `patterns/` | Section patterns, one file each, all in the "MHBA" category. |
-| `templates/`, `parts/` | Page templates and the header and footer. |
+| `templates/`, `parts/` | Page templates and the header and footer. `page` shows the page title. "Page with hero" hides it, for pages that open with the hero, which carries the page's heading. |
 | `assets/fonts/` | Self-hosted fonts. Nothing loads from Google Fonts. |
-| `functions.php` | Hides core and remote patterns, and registers the pattern category. |
+| `functions.php` | Hides core and remote patterns, registers the pattern category, and prints the footer's copyright line (the current year, and the privacy page link from Settings → Privacy). |
 
 ## Design tokens
 
 The token values are placeholders until the Board approves the new look. The slugs are permanent, because patterns and saved pages refer to them:
 
-- **Colors** are named by role: `base`, `contrast`, `primary`, `secondary`, `accent`, `muted`, `subtle`. Never name a color by its hue. The Board may change the hue, and the slug has to stay true.
+- **Colors** are named by role, never by hue. The Board may change the hue, and the slug has to stay true. Each role is a job:
+
+  | Slug | Its job |
+  |---|---|
+  | `base` | The page background. |
+  | `contrast` | Body text. |
+  | `primary` | Links and other interactive text. |
+  | `secondary` | Headings, and dark surfaces such as bands and the footer. |
+  | `accent` | Calls to action, such as buttons, and highlights on dark surfaces. |
+  | `muted` | Secondary text, such as captions and dates. |
+  | `subtle` | Light surfaces, such as the header and quiet bands. |
+
+  Whatever hue the Board picks for a role fills that job. Use a color for its job, not for its hue.
 - **Type sizes:** `small`, `medium`, `large`, `x-large`, `xx-large`.
 - **Spacing:** `20` to `80`.
 - **Fonts:** `heading` and `body`.
@@ -29,16 +41,17 @@ Editors can only pick tokens. Custom colors, gradients, duotone, font sizes, spa
 
 Until the cutover, the bridge plugin loads these patterns into the live site while Beaver Builder Theme is still the active theme. So every pattern must work without this theme being switched on:
 
-1. **Use core blocks and token references only.** Colors, sizes and spacing come from presets, such as `"backgroundColor":"secondary"` or `var:preset|spacing|50`. Never use raw values or theme CSS classes. If a pattern really needs extra CSS, put it in `theme.json` under `styles.blocks`, not in a stylesheet.
-2. **Don't bundle images.** `get_theme_file_uri()` would point at the wrong theme under the bridge. Give the section a token color, and let editors add images from the Media Library.
+1. **Use core blocks and token references only.** Colors, sizes and spacing come from presets, such as `"backgroundColor":"secondary"` or `var:preset|spacing|50`. Never use raw values or theme CSS classes. If a pattern really needs extra CSS, put it in `theme.json` under `styles.blocks`, not in a stylesheet. Under the bridge, `styles.elements` and `styles.blocks` only apply on new-look pages, so the Beaver Builder pages keep the old look; only the presets load site-wide.
+2. **Don't bundle images or other assets.** Theme-relative paths, such as `get_theme_file_uri()` or `file:./`, resolve against the active theme, which is the wrong theme under the bridge. Give the section a token color, and let editors add images from the Media Library. The one exception is the fonts in `theme.json`: the bridge registers those itself, using this theme's URL.
 3. **Use the header fields.** Give every pattern `Slug: mhba/<name>` and `Categories: mhba`.
-4. **Make it an editable copy by default.** Make a pattern synced only when its content really is shared across pages, such as a sponsor list.
+4. **Lock it to content only.** Give the pattern's outer block `"templateLock":"contentOnly"`, so editors can change its text, links and images but not its styles or structure.
+5. **Make it an editable copy by default.** Make a pattern synced only when its content really is shared across pages, such as a sponsor list.
 
 Editors fill patterns with content but don't restyle them.
 
 ## Checking it
 
-`bin/lint` enforces the token and pattern rules above. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end. `bin/check-theme --keep` leaves it running, so you can check block validity in the editor. CI runs both on every PR.
+`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end. `bin/check-theme --keep` leaves it running, so you can check block validity in the editor. CI runs both on every PR.
 
 ## Trying it locally
 
