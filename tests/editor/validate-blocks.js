@@ -28,13 +28,17 @@
 		items.push({ kind: 'pattern', name: p.name, content: p.content });
 	}
 
-	// Each validation issue is a printf-style message and its values.
-	const describe = (v) => (v.args ? window.wp.i18n.sprintf(...v.args) : String(v));
+	// Each validation issue is a printf-style message and its values. The
+	// generic "Block validation failed" issue only dumps both markups, so skip it.
+	const describe = (issues) => issues
+		.filter((v) => !String(v.args?.[0]).startsWith('Block validation failed'))
+		.map((v) => (v.args ? window.wp.i18n.sprintf(...v.args) : String(v)))
+		.join(' ');
 	const invalid = [];
 	const walk = (item, list, path) => list.forEach((block, i) => {
 		const where = `${path}${path ? ' > ' : ''}${block.name}[${i}]`;
 		if (!block.isValid || block.name === 'core/missing') {
-			const issue = (block.validationIssues || []).map(describe).join(' ');
+			const issue = describe(block.validationIssues || []);
 			invalid.push({ kind: item.kind, name: item.name, block: where, issue });
 		}
 		walk(item, block.innerBlocks || [], where);
