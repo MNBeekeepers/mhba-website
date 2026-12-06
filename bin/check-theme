@@ -66,51 +66,59 @@ for font in wp-content/themes/mhba/assets/fonts/*.woff2; do
 done
 
 # Page templates. Each check page is made afresh, so --keep runs can repeat.
-check_page() { # <slug> <title> [template] -> fetches the page into $page
+check_page() { # <slug> <title> [template]: sets page_id, fetches the page into $page
 	local id
 	for id in $(wp post list --post_type=page --post_status=any --name="$1" --field=ID); do
 		wp post delete "$id" --force >/dev/null
 	done
-	id=$(wp post create --porcelain --post_type=page --post_status=publish --post_name="$1" \
+	page_id=$(wp post create --porcelain --post_type=page --post_status=publish --post_name="$1" \
 		--post_title="$2" --page_template="${3:-}") || return 1
-	[[ $(status "$url/?page_id=$id") == 200 ]]
+	[[ $(status "$url/?page_id=$page_id") == 200 ]]
 }
-h1s() { grep -o '<h1[ >][^<]*' "$page"; }
+h1s=() # the <h1> tags in $page, up to the first inner tag
+read_h1s() { mapfile -t h1s < <(grep -o '<h1[ >][^<]*' "$page"); }
+has() { grep -qF -- "$1" "$page"; }
 
+# The footer's copyright line comes from the mhba/copyright binding, which adds
+# the privacy policy link only once a published privacy page is set. Its static
+# fallback text in parts/footer.html can hold the same year, so the binding is
+# proven by the line and the link appearing together, further down.
+line="© $(wp eval 'echo wp_date("Y");') Minnesota Hobby Beekeepers Association"
+link='<a class="privacy-policy-link"'
 wp option update wp_page_for_privacy_policy 0 >/dev/null # a --keep run may have set one
+
 title="Check plain page"
 if check_page check-plain-page "$title"; then
-	[[ $(h1s | wc -l) -eq 1 ]] && h1s | grep -qF "$title" \
-		&& note ok "a plain page has one <h1>, holding its title" \
-		|| note FAIL "a plain page has one <h1>, holding its title; found: $(h1s | tr '\n' ' ')"
+	read_h1s
+	what="a plain page has one <h1>, holding its title"
+	if (( ${#h1s[@]} == 1 )) && [[ "${h1s[0]}" == *">$title" ]]; then note ok "$what"
+	else note FAIL "$what; found: ${h1s[*]:-none}"; fi
 
-	# The footer's copyright line, from the mhba/copyright binding. Privacy
-	# policy link only once a published privacy page is set.
-	line="© $(wp eval 'echo wp_date("Y");') Minnesota Hobby Beekeepers Association"
-	grep -qF "$line" "$page" && note ok "footer says: $line" || note FAIL "footer says: $line"
-	grep -qF 'privacy-policy-link' "$page" && note FAIL "footer has no privacy link before a privacy page is set" \
-		|| note ok "footer has no privacy link before a privacy page is set"
+	what="footer says: $line"
+	if has "$line"; then note ok "$what"; else note FAIL "$what"; fi
+	what="footer has no privacy link before a privacy page is set"
+	if has "$link"; then note FAIL "$what"; else note ok "$what"; fi
 else
 	note FAIL "a plain page renders"
 fi
 
 title="Check page with hero"
 if check_page check-page-with-hero "$title" page-with-hero; then
-	if grep -qF 'wp-block-post-title' "$page" || h1s | grep -qF "$title"; then
-		note FAIL "a \"Page with hero\" page renders no post title"
-	else
-		note ok "a \"Page with hero\" page renders no post title"
-	fi
+	read_h1s
+	what="a \"Page with hero\" page renders no post title"
+	if has 'wp-block-post-title' || [[ "${h1s[*]}" == *"$title"* ]]; then note FAIL "$what"
+	else note ok "$what"; fi
 else
 	note FAIL "a \"Page with hero\" page renders"
 fi
 
 if check_page check-privacy-policy "Check privacy policy" \
-	&& wp option update wp_page_for_privacy_policy "$(wp post list --post_type=page --name=check-privacy-policy --field=ID)" >/dev/null \
+	&& wp option update wp_page_for_privacy_policy "$page_id" >/dev/null \
 	&& [[ $(status "$url/") == 200 ]]; then
-	grep -qF '<a class="privacy-policy-link"' "$page" \
-		&& note ok "footer has the privacy link once a privacy page is set" \
-		|| note FAIL "footer has the privacy link once a privacy page is set"
+	what="footer has the privacy link once a privacy page is set"
+	if has "$link"; then note ok "$what"; else note FAIL "$what"; fi
+	what="footer's copyright line and privacy link come from the mhba/copyright binding"
+	if has "$line · $link"; then note ok "$what"; else note FAIL "$what"; fi
 else
 	note FAIL "set a privacy page"
 fi
@@ -127,7 +135,7 @@ if $keep; then
 	echo "Check block validity: open the site editor, then paste"
 	echo "tests/editor/validate-blocks.js into the browser console. It lists"
 	echo "every invalid block in the mhba templates, parts and patterns."
-	echo "Run WP-CLI against it with:"
+	echo "Run WP-CLI against it, from the repo root, with:"
 	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p mhba-check run --rm -T cli wp <command>"
 	echo "Remove it with: docker compose -p mhba-check down -v"
 fi

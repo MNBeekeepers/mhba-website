@@ -8,6 +8,9 @@
 #   active; see wp-content/themes/mhba/README.md, "Writing a section pattern")
 # - every pattern has Slug: mhba/<file name> and Categories: mhba
 # - every font file has a license file beside it
+#
+# MHBA_THEME=<dir> lints a copy of the theme instead; MHBA_LINT_SKIP_PHP=1
+# skips the PHP syntax check. Both are for bin/test-lint.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,12 +33,12 @@ if [[ "${MHBA_LINT_SKIP_PHP:-}" != 1 ]]; then
 	php_files=()
 	while IFS= read -r -d '' f; do php_files+=("$f"); done < <(files '*.php')
 	# Prints `php -l`'s output for each file that has a syntax error, nothing otherwise.
-	each='for f do out=$(php -l "$f" 2>&1) || printf "%s\n" "$out"; done'
+	php_lint_each='for f do out=$(php -l "$f" 2>&1) || printf "%s\n" "$out"; done'
 	if (( ${#php_files[@]} )); then
 		if command -v php >/dev/null; then
-			out=$(sh -c "$each" sh "${php_files[@]}" 2>&1)
+			out=$(sh -c "$php_lint_each" sh "${php_files[@]}" 2>&1)
 		else
-			out=$(docker run --rm -v "$PWD:/app:ro" -w /app php:8.3-cli sh -c "$each" sh "${php_files[@]}" 2>&1) \
+			out=$(docker run --rm -v "$PWD:/app:ro" -w /app php:8.3-cli sh -c "$php_lint_each" sh "${php_files[@]}" 2>&1) \
 				|| out="could not run php in Docker: $out"
 		fi
 		[[ -z "$out" ]] || bad "PHP syntax: $out"

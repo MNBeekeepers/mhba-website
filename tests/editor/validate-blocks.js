@@ -18,7 +18,7 @@
 
 	const items = [];
 	for (const kind of ['templates', 'template-parts']) {
-		const found = await apiFetch({ path: `/wp/v2/${kind}?context=edit&per_page=100` });
+		const found = await apiFetch({ path: `/wp/v2/${kind}?context=edit` });
 		for (const t of found.filter((t) => t.theme === 'mhba')) {
 			items.push({ kind, name: t.slug, content: t.content.raw });
 		}
@@ -28,11 +28,13 @@
 		items.push({ kind: 'pattern', name: p.name, content: p.content });
 	}
 
+	// Each validation issue is a printf-style message and its values.
+	const describe = (v) => (v.args ? window.wp.i18n.sprintf(...v.args) : String(v));
 	const invalid = [];
 	const walk = (item, list, path) => list.forEach((block, i) => {
 		const where = `${path}${path ? ' > ' : ''}${block.name}[${i}]`;
 		if (!block.isValid || block.name === 'core/missing') {
-			const issue = (block.validationIssues || []).map((v) => v.args?.[0] ?? String(v)).join(' ');
+			const issue = (block.validationIssues || []).map(describe).join(' ');
 			invalid.push({ kind: item.kind, name: item.name, block: where, issue });
 		}
 		walk(item, block.innerBlocks || [], where);
