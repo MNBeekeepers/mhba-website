@@ -16,6 +16,10 @@ _Avoid_: Variable, setting, style
 A reusable, pre-designed page section (for example a hero, event details, a call-to-action band, a sponsor list) that editors fill with content but do not restyle.
 _Avoid_: Block, module, row, component
 
+**Synced section pattern**:
+A section pattern whose content is shared, so changing it on one page changes it on every page that uses it (for example a sponsor list). Section patterns are not synced unless their content really is shared.
+_Avoid_: Reusable block, global block
+
 **New look**:
 The visual design defined by the design system, still subject to Board approval.
 _Avoid_: Redesign, new theme

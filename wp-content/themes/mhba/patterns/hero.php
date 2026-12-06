@@ -12,7 +12,7 @@
  */
 
 ?>
-<!-- wp:cover {"overlayColor":"secondary","isUserOverlayColor":true,"align":"full","style":{"spacing":{"padding":{"top":"var:preset|spacing|70","bottom":"var:preset|spacing|70"}}},"layout":{"type":"constrained"}} -->
+<!-- wp:cover {"overlayColor":"secondary","isUserOverlayColor":true,"templateLock":"contentOnly","align":"full","style":{"spacing":{"padding":{"top":"var:preset|spacing|70","bottom":"var:preset|spacing|70"}}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-cover alignfull" style="padding-top:var(--wp--preset--spacing--70);padding-bottom:var(--wp--preset--spacing--70)"><span aria-hidden="true" class="wp-block-cover__background has-secondary-background-color has-background-dim-100 has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:heading {"textAlign":"center","level":1,"textColor":"accent","fontSize":"xx-large"} -->
 <h1 class="wp-block-heading has-text-align-center has-accent-color has-text-color has-xx-large-font-size">Save the date</h1>
 <!-- /wp:heading -->

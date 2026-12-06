@@ -88,6 +88,40 @@ for f in "$theme"/patterns/*.php; do
 	grep -qE '^ \* Categories:.*\bmhba\b' "$f" || bad "$f: needs ' * Categories: mhba'"
 done
 
+# Editors fill section patterns but don't restyle them: every top-level block
+# of a pattern is content-only.
+python3 - "$theme" <<'EOF' || fail=1
+import glob, json, re, sys
+
+# A block comment: <!-- wp:name {attrs} --> or <!-- wp:name /--> or <!-- /wp:name -->
+block = re.compile(r"<!--\s+(/?)wp:([a-z][a-z0-9/-]*)\s*(.*?)\s*(/?)-->", re.S)
+failed = False
+for path in sorted(glob.glob(f"{sys.argv[1]}/patterns/*.php")):
+    body = open(path).read()
+    depth, outer = 0, []
+    for m in block.finditer(body):
+        closing, name, attrs, self_closing = m.groups()
+        if closing:
+            depth -= 1
+            continue
+        if depth == 0:
+            outer.append((name, attrs, body.count("\n", 0, m.start()) + 1))
+        if not self_closing:
+            depth += 1
+    if not outer:
+        print(f"FAIL {path}: has no blocks")
+        failed = True
+    for name, attrs, line in outer:
+        try:
+            lock = json.loads(attrs).get("templateLock") if attrs else None
+        except ValueError:
+            lock = None
+        if lock != "contentOnly":
+            print(f'FAIL {path}:{line}: outer block needs "templateLock":"contentOnly": wp:{name}')
+            failed = True
+sys.exit(1 if failed else 0)
+EOF
+
 # Font licenses: roboto-slab-700.woff2 needs LICENSE-roboto-slab.txt
 for f in "$theme"/assets/fonts/*.{woff2,woff,ttf,otf}; do
 	[[ -e "$f" ]] || continue
