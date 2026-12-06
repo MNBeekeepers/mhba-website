@@ -9,13 +9,36 @@
 #   tests/lint/bad/*.css    appended to style.css; must fail, printing the
 #                           text after "Expect:" in the fixture's comment
 #
-# Add a fixture whenever bin/lint gets a new rule or a bug in a rule is fixed.
+# bin/lint first runs twice on the theme as it is, which checks PHP syntax: once
+# as is, and once with a broken PHP file added, which must fail.
+# The fixtures then run without the PHP check: it reads the repo's tracked
+# files, not the copy, so repeating it per fixture only costs time.
+#
+# Whenever bin/lint gets a new rule or a rule's bug is fixed, add a fixture for
+# every way the rule could be fooled, not just the obvious failure.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+broken=tests/lint/.test-lint-broken-syntax.php # inside the repo, where the PHP check looks
+trap 'rm -rf "$work" "$broken"' EXIT
 fail=0
+
+if out=$(bin/lint 2>&1); then
+	echo "ok   bin/lint passes on the theme as it is"
+else
+	echo "FAIL bin/lint fails on the theme as it is:"; echo "$out" | sed 's/^/       /'; fail=1
+fi
+
+printf '<?php\nif ( true {\n' >"$broken"
+if out=$(bin/lint 2>&1); then
+	echo "FAIL a PHP syntax error should fail, but lint passed"; fail=1
+elif grep -qF "PHP syntax:" <<<"$out" && grep -qF "$broken" <<<"$out"; then
+	echo "ok   a PHP syntax error fails as expected"
+else
+	echo "FAIL lint did not report the PHP syntax error in $broken:"; echo "$out" | sed 's/^/       /'; fail=1
+fi
+rm -f "$broken"
 
 run_lint() { # <fixture> -> prints lint output, returns lint's exit code
 	local theme="$work/theme"
@@ -24,7 +47,7 @@ run_lint() { # <fixture> -> prints lint output, returns lint's exit code
 		*.php) cp "$1" "$theme/patterns/" ;;
 		*.css) cat "$1" >>"$theme/style.css" ;;
 	esac
-	MHBA_THEME="$theme" bin/lint 2>&1
+	MHBA_THEME="$theme" MHBA_LINT_SKIP_PHP=1 bin/lint 2>&1
 }
 
 for f in tests/lint/good/*; do
