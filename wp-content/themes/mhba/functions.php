@@ -2,8 +2,9 @@
 /**
  * MHBA theme setup.
  *
- * Everything visual lives in theme.json and patterns/. This file only keeps
- * the block inserter limited to the design system.
+ * Everything visual lives in theme.json and patterns/. This file keeps the
+ * block inserter limited to the design system and prints the footer's
+ * copyright line.
  *
  * @package mhba
  */
@@ -29,6 +30,9 @@ add_filter( 'should_load_remote_block_patterns', '__return_false' );
  * Association", followed by a link to the privacy page set in Settings →
  * Privacy when there is one. The footer paragraph is bound to this source, so
  * nobody edits the year.
+ *
+ * Core runs a bound paragraph's content through wp_kses_post(), so the value
+ * is returned unescaped: escaping it here as well would double-escape it.
  */
 add_action(
 	'init',
@@ -40,11 +44,19 @@ add_action(
 				'get_value_callback' => static function () {
 					$line = sprintf(
 						/* translators: %s: the current year. */
-						esc_html__( '© %s Minnesota Hobby Beekeepers Association', 'mhba' ),
-						esc_html( wp_date( 'Y' ) )
+						__( '© %s Minnesota Hobby Beekeepers Association', 'mhba' ),
+						wp_date( 'Y' )
 					);
 					$privacy = get_the_privacy_policy_link();
-					return '' === $privacy ? $line : $line . ' · ' . $privacy;
+					if ( '' === $privacy ) {
+						return $line;
+					}
+					return sprintf(
+						/* translators: 1: the copyright line, 2: the link to the privacy policy. */
+						__( '%1$s · %2$s', 'mhba' ),
+						$line,
+						$privacy
+					);
 				},
 			)
 		);
