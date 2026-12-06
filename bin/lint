@@ -24,15 +24,23 @@ while IFS= read -r -d '' f; do
 	python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null || bad "$f is not valid JSON"
 done < <(files '*.json')
 
-# PHP syntax, with the local php or a php container
-if command -v php >/dev/null; then
-	php_lint() { php -l "$1"; }
-else
-	php_lint() { docker run --rm -v "$PWD:/app:ro" -w /app php:8.3-cli php -l "$1"; }
+# PHP syntax, with the local php or one php container for every file.
+# MHBA_LINT_SKIP_PHP=1 lets bin/test-lint check it once rather than per fixture.
+if [[ "${MHBA_LINT_SKIP_PHP:-}" != 1 ]]; then
+	php_files=()
+	while IFS= read -r -d '' f; do php_files+=("$f"); done < <(files '*.php')
+	# Prints `php -l`'s output for each file that has a syntax error, nothing otherwise.
+	each='for f do out=$(php -l "$f" 2>&1) || printf "%s\n" "$out"; done'
+	if (( ${#php_files[@]} )); then
+		if command -v php >/dev/null; then
+			out=$(sh -c "$each" sh "${php_files[@]}" 2>&1)
+		else
+			out=$(docker run --rm -v "$PWD:/app:ro" -w /app php:8.3-cli sh -c "$each" sh "${php_files[@]}" 2>&1) \
+				|| out="could not run php in Docker: $out"
+		fi
+		[[ -z "$out" ]] || bad "PHP syntax: $out"
+	fi
 fi
-while IFS= read -r -d '' f; do
-	out=$(php_lint "$f" 2>&1) || bad "$f: $out"
-done < <(files '*.php')
 
 # style.css: header comment only
 python3 - "$theme/style.css" <<'EOF' || bad "$theme/style.css has CSS rules; put styles in theme.json"

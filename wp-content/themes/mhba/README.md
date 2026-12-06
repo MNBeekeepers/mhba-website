@@ -51,7 +51,7 @@ Editors fill patterns with content but don't restyle them.
 
 ## Checking it
 
-`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end. `bin/check-theme --keep` leaves it running, so you can check block validity in the editor. CI runs both on every PR.
+`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end. `bin/check-theme --keep` leaves it running, so you can check block validity in the editor with `tests/editor/validate-blocks.js`. CI runs both on every PR.
 
 ## Trying it locally
 

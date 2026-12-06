@@ -18,10 +18,10 @@ Work that has no issue yet (a retro's follow-ups, a chore) gets one first. File 
 5. **Check.**
    - `bin/lint`: fast, no WordPress. It runs on every change.
    - `bin/check-theme`: starts WordPress in Docker and checks the theme. Run it when the theme changed.
-   - `bin/test-lint`: tests `bin/lint` itself against `tests/lint/`. Run it when `bin/lint` changed, and add a fixture for every new rule or fixed rule bug.
+   - `bin/test-lint`: tests `bin/lint` itself against `tests/lint/`. Run it when `bin/lint` changed. For every new rule or fixed rule bug, add a fixture for every way the rule could be fooled, not just the obvious failure.
 
-   CI runs all three on every PR, and also validates `theme.json` against WordPress's schema. The PR is not ready while any of these fail. Block validity in the editor is the one thing none of them checks: when a pattern or template changed, open the editor URL `bin/check-theme --keep` prints and confirm that no block shows "This block contains unexpected or invalid content".
-   _Done when_ the scripts exit 0 and the editor shows no invalid block.
+   CI runs all three on every PR, and also validates `theme.json` against WordPress's schema. The PR is not ready while any of these fail. Block validity in the editor is the one thing none of them checks: when a pattern, template or part changed, run `bin/check-theme --keep`, log in to the site editor it prints, and paste `tests/editor/validate-blocks.js` into the browser console. It must report no invalid blocks.
+   _Done when_ the scripts exit 0 and `validate-blocks.js` reports no invalid blocks.
 
 6. **Open the PR.** Commit with a message that says what changed and why, and ends with `(#<n>)`. Write the PR body with the `mattpocock-skills:pr` skill (`/pr` means this skill), **including when the PR is opened through the app's Create PR button or a generic create-PR command.** Put `Closes #<n>` above the template.
    _Done when_ the PR is open and its body follows the `pr` template.
