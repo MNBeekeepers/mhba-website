@@ -1,5 +1,6 @@
 # From the dev-workflow CI template (templates/ci.yml in quilaho/dev-workflow). The text between the BEGIN and
-# END lines is the template's, unchanged; this repo's own jobs are below it. No Job skips: the repo is public.
+# END lines is the template's, except the gate runs no scripts/check (an Override in CLAUDE.md); this repo's own
+# jobs are below it. No Job skips: the repo is public.
 name: CI
 
 # BEGIN fixed part
@@ -47,8 +48,6 @@ jobs:
         run: gitleaks git . --log-opts HEAD --redact --no-banner
 
       - run: actionlint
-
-      - run: bash scripts/check
 # END fixed part
 
   lint:
