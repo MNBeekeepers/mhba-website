@@ -1,0 +1,92 @@
+# From the dev-workflow CI template (templates/ci.yml in quilaho/dev-workflow). The text between the BEGIN and
+# END lines is the template's, except the gate runs no scripts/check (an Override in CLAUDE.md); this repo's own
+# jobs are below it. No Job skips: the repo is public.
+name: CI
+
+# BEGIN fixed part
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks and actionlint
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          mkdir -p "$HOME/.local/bin"
+          gl="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$tmp/$gl" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$gl"
+          echo "$GITLEAKS_SHA256  $tmp/$gl" | sha256sum -c --quiet -
+          tar -xzf "$tmp/$gl" -C "$HOME/.local/bin" gitleaks
+          al="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$tmp/$al" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$al"
+          echo "$ACTIONLINT_SHA256  $tmp/$al" | sha256sum -c --quiet -
+          tar -xzf "$tmp/$al" -C "$HOME/.local/bin" actionlint
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Scan this branch's history for secrets
+        run: gitleaks git . --log-opts HEAD --redact --no-banner
+
+      - run: actionlint
+# END fixed part
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bin/lint
+
+  test-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bin/test-lint
+
+  schema:
+    # Runs in CI only, so nothing from pip runs on a developer's machine.
+    # The schema version matches the live site's WordPress (7.1).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jsonschema
+      - run: curl -sSfL -o "$RUNNER_TEMP/theme-schema.json" https://schemas.wp.org/wp/7.1/theme.json
+      - name: Validate theme.json against WordPress's schema
+        run: |
+          python - "$RUNNER_TEMP/theme-schema.json" wp-content/themes/mhba/theme.json <<'PY'
+          import json, sys
+          from jsonschema import Draft7Validator
+          schema, data = (json.load(open(p)) for p in sys.argv[1:3])
+          errors = sorted(Draft7Validator(schema).iter_errors(data), key=lambda e: list(e.path))
+          for e in errors:
+              print(f"theme.json /{'/'.join(map(str, e.path))}: {e.message}")
+          sys.exit(1 if errors else 0)
+          PY
+
+  check-theme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bin/check-theme

@@ -1,4 +1,4 @@
 {
-  "permissions": { "allow": ["Bash(docker compose *)", "Bash(bin/lint)", "Bash(bin/check-theme)", "Bash(bin/check-theme *)"] },
-  "sandbox": { "excludedCommands": ["docker compose *", "bin/lint", "bin/check-theme", "bin/check-theme *"] }
+  "permissions": { "allow": ["Bash(docker compose *)", "Bash(bin/lint)", "Bash(bin/check-theme)", "Bash(bin/check-theme *)", "Bash(bash scripts/check)"] },
+  "sandbox": { "excludedCommands": ["docker compose *", "bin/lint", "bin/check-theme", "bin/check-theme *", "bash scripts/check"] }
 }

@@ -23,7 +23,7 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ### Workflow
 
-Every change goes issue → branch → `bin/lint` / `bin/check-theme` → PR → review. See `docs/agents/workflow.md`. Every PR body is written with the `mattpocock-skills:pr` skill, including PRs opened from the app's Create PR button. Reviews use the `mattpocock-skills:code-review` skill.
+Every change follows WORKFLOW.md in quilaho/dev-workflow. This repo's overrides (the check, the theme rule, deploy) are in `docs/agents/workflow.md`. Override: CI's gate job doesn't run `bash scripts/check`, because `lint` and `check-theme` run as their own jobs in `.github/workflows/ci.yml` and would otherwise run twice. Every PR body is written with `/mattpocock-skills:pr`, including PRs opened from the app's Create PR button. Check: `bash scripts/check`. Once per clone: `git config core.hooksPath .githooks`.
 
 ### Theme
 

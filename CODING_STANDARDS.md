@@ -1,0 +1,25 @@
+# Coding standards
+
+Review applies every rule below to the diff. The process itself is [WORKFLOW.md](https://github.com/quilaho/dev-workflow/blob/main/WORKFLOW.md); this file says where this repo's own rules live and how its code is written.
+
+## One home per meaning
+
+Each rule, term or decision is written in exactly one file; every other file links to it.
+
+| Text | Its home |
+| --- | --- |
+| How the theme is built: tokens, section patterns, templates | [`wp-content/themes/mhba/README.md`](wp-content/themes/mhba/README.md) |
+| How this repo departs from or adds to WORKFLOW.md | [`docs/agents/workflow.md`](docs/agents/workflow.md) |
+| Why a decision was made | [`docs/adr/`](docs/adr/) |
+| What a term is | [`GLOSSARY.md`](GLOSSARY.md) |
+| What changed in a theme release | [`wp-content/themes/mhba/CHANGELOG.md`](wp-content/themes/mhba/CHANGELOG.md) |
+
+## Theme
+
+A theme rule that a script can check is checked by `bin/lint` or `bin/check-theme`, not left to review. A rule added to `bin/lint` comes with its fixtures in `tests/lint/`.
+
+## Scripts
+
+- Bash, starting with a comment that says what the script does and how to run it.
+- `set -uo pipefail` at least; `-e` only when no step is meant to fail without stopping the script.
+- A check prints what failed and exits non-zero; it never passes on a step that didn't run.

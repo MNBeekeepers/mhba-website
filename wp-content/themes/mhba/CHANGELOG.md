@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to the MHBA theme are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the theme follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version is in `style.css`'s header.
+
+## [Unreleased]
+
+### Added
+- The block theme, with every design token and the editor lock in `theme.json` (#3).
+- The hero section pattern (#3).
+- The `page`, `index` and 404 templates, and the header and footer parts (#3).
+- The "Page with hero" template (#13).
+- The footer's copyright line (#3) and its privacy page link (#13).
+- Self-hosted Roboto Slab for headings (#3).
