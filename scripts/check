@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# The repo's check: bin/lint, then bin/check-theme (WordPress in Docker). Both run even when the first fails.
+# Also warns when this checkout's hooks aren't the ones git runs.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+failed=()
+bin/lint || failed+=(bin/lint)
+bin/check-theme || failed+=(bin/check-theme)
+
+# A relative path resolves in each worktree; an absolute one runs another checkout's hook. CI has no hooks.
+if [ -z "${CI:-}" ] && [ "$(git config core.hooksPath || true)" != .githooks ]; then
+  echo "check: git runs hooks other than this checkout's. Run: git config core.hooksPath .githooks" >&2
+fi
+
+if [ "${#failed[@]}" -ne 0 ]; then
+  echo "check: failed: ${failed[*]}." >&2
+  exit 1
+fi
+echo "check: passed."
