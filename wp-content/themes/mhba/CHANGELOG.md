@@ -4,8 +4,6 @@ All notable changes to the MHBA theme are documented here. The format is based o
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the theme follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version is in `style.css`'s header.
 
-## [Unreleased]
-
 ## [0.1.0] - Unreleased
 
 ### Added

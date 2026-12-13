@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The repo's check: bin/lint, then bin/check-theme (WordPress in Docker). Both run even when the first fails.
 # Also warns when this checkout's hooks aren't the ones git runs.
+#   bash scripts/check
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
