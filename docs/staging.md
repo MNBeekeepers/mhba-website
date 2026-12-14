@@ -26,14 +26,20 @@ Do a [staging refresh](../GLOSSARY.md) whenever the full new look needs previewi
 A refresh brings back the live site's settings, so everything that keeps staging from acting on the live site's behalf has to be put back. Do these in order, before anyone logs in to staging. The commands run over SSH as the staging app's SSH user, from `public_html`; see [SSH access](#ssh-access).
 
 1. **Check the viewing password is on.** Opening the staging address in a private window must ask for it.
-2. **Turn mail catching back on, and stop scheduled jobs.** Do this first: until it is done, staging sends email as the live site does. The live site's scheduled jobs include s2member's end-of-term reminder emails to members, so staging runs none.
+2. **Turn mail catching back on, and stop scheduled jobs.** Do this first: a refresh removes the [mail catcher](../wp-content/mu-plugins/README.md) and resets the environment type, so until both are back, staging sends email as the live site does. The live site's scheduled jobs include s2member's end-of-term reminder emails to members, so staging runs none. From the repo root, copy the mail catcher back:
+
+   ```bash
+   tar -cz wp-content/mu-plugins/mhba-staging-mail.php | ssh <ssh user>@<server IP> 'cd public_html && tar -xz'
+   ```
+
+   Then, on staging:
 
    ```bash
    wp config set WP_ENVIRONMENT_TYPE staging --skip-plugins --skip-themes
    wp config set DISABLE_WP_CRON true --raw --skip-plugins --skip-themes
    ```
 
-3. **Copy the theme, the bridge plugin and the [mail catcher](../wp-content/mu-plugins/README.md) onto staging,** as in [Getting the theme and plugin onto staging](#getting-the-theme-and-plugin-onto-staging).
+3. **Copy the theme and the bridge plugin onto staging,** as in [Getting the theme and plugin onto staging](#getting-the-theme-and-plugin-onto-staging).
 4. **Tell search engines not to index it.**
 
    ```bash
@@ -61,10 +67,10 @@ A refresh brings back the live site's settings, so everything that keeps staging
    wp plugin activate mhba-bridge --skip-themes
    ```
 
-7. **Check the forms still send nowhere outside the site.** In December 2026, Ninja Forms' actions were only `email`, `save` and `successmessage` (plus two empty rows with type `NULL`, which do nothing), and Forminator had never had an add-on switched on, so no form sent to Mailchimp, a webhook or any other outside service. The first command must still print only those types. The second must print `[]` or say the option doesn't exist. If either shows something new, switch that action or add-on off on staging.
+7. **Check the forms still send nowhere outside the site.** In December 2026, Ninja Forms' actions were only `email`, `save` and `successmessage` (plus two empty rows with type `NULL`, which do nothing), and Forminator had no add-on switched on (it keeps them in the `forminator_activated_addons` option, and turns none on by itself), so no form sent to Mailchimp, a webhook or any other outside service. The first command must still print only those types. The second must print `[]` or say the option doesn't exist. If either shows something new, switch that action or add-on off on staging.
 
    ```bash
-   wp db query "SELECT type, COUNT(*) FROM wp_nf3_actions GROUP BY type" --skip-plugins --skip-themes
+   wp db query "SELECT type, COUNT(*) FROM $(wp db prefix --skip-plugins --skip-themes)nf3_actions GROUP BY type" --skip-plugins --skip-themes
    wp option get forminator_activated_addons --format=json --skip-plugins --skip-themes
    ```
 
