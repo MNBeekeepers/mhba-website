@@ -22,3 +22,5 @@ Changes to design tokens, section patterns or templates follow [`wp-content/them
 ## Deploy
 
 How a merged change gets onto the live site on Cloudways is still open in [#2](https://github.com/MNBeekeepers/mhba-website/issues/2). Until it is decided, a merge deploys nothing.
+
+The staging site, its refresh from the live site, and how the theme and plugins get onto it are in [`docs/staging.md`](../staging.md).

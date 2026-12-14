@@ -15,6 +15,8 @@ Each rule, term or decision is written in exactly one file; every other file lin
 | What changed in a theme release | [`wp-content/themes/mhba/CHANGELOG.md`](wp-content/themes/mhba/CHANGELOG.md) |
 | What the bridge plugin does until the cutover | [`wp-content/plugins/mhba-bridge/README.md`](wp-content/plugins/mhba-bridge/README.md) |
 | What changed in a bridge plugin release | [`wp-content/plugins/mhba-bridge/CHANGELOG.md`](wp-content/plugins/mhba-bridge/CHANGELOG.md) |
+| What the staging mail catcher does | [`wp-content/mu-plugins/README.md`](wp-content/mu-plugins/README.md) |
+| Where the staging site is, and how it is refreshed and locked down | [`docs/staging.md`](docs/staging.md) |
 
 ## Theme
 

@@ -6,6 +6,8 @@
 # Then the bridge plugin, under a stand-in classic theme: the tokens and fonts
 # on every page, a Beaver Builder page unchanged, the new look only in a
 # block-editor page's body, and nothing at all once the mhba theme is on.
+# Last, the staging mail catcher: email caught and logged on the staging site,
+# sent as usual anywhere else.
 #
 #   bin/check-theme          run, then remove the throwaway WordPress
 #   bin/check-theme --keep   leave it running and print the editor URLs and a
@@ -265,6 +267,30 @@ if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.
 	note ok "the bridge does nothing once the mhba theme is on"
 else
 	note FAIL "the bridge does nothing once the mhba theme is on: $out"
+fi
+
+# The staging mail catcher: see wp-content/mu-plugins/README.md.
+send_check_mail() {
+	"${compose[@]}" run --rm -T "$@" cli wp eval '
+		add_filter( "wp_mail_from", function () { return "check@example.com"; } ); // localhost has no valid From address
+		add_action( "phpmailer_init", function () { echo "REACHED PHPMAILER\n"; } );
+		echo wp_mail( "member@example.com", "Check subject", "Check body" ) ? "wp_mail true\n" : "wp_mail false\n";
+	' 2>&1
+}
+out=$(send_check_mail -e WP_ENVIRONMENT_TYPE=staging)
+what="on staging, email is caught and logged, not sent"
+if grep -q 'wp_mail true' <<<"$out" && ! grep -q 'REACHED PHPMAILER' <<<"$out" \
+	&& grep -q 'member@example.com.*Check subject' <<<"$out"; then
+	note ok "$what"
+else
+	note FAIL "$what: $out"
+fi
+out=$(send_check_mail)
+what="anywhere else, email goes out as usual"
+if grep -q 'REACHED PHPMAILER' <<<"$out" && ! grep -q 'mhba-staging-mail' <<<"$out"; then
+	note ok "$what"
+else
+	note FAIL "$what: $out"
 fi
 
 if "${compose[@]}" logs wordpress 2>&1 | grep -qiE 'PHP (warning|notice|deprecated|fatal)'; then
