@@ -269,8 +269,7 @@ else
 	note FAIL "the bridge does nothing once the mhba theme is on: $out"
 fi
 
-# The staging mail catcher (wp-content/mu-plugins/mhba-staging-mail.php): on
-# the staging site every email is caught and logged, never sent.
+# The staging mail catcher: see wp-content/mu-plugins/README.md.
 send_check_mail() {
 	"${compose[@]}" run --rm -T "$@" cli wp eval '
 		add_filter( "wp_mail_from", function () { return "check@example.com"; } ); // localhost has no valid From address
