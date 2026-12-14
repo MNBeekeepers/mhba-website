@@ -1,4 +1,6 @@
-# A throwaway local WordPress for checking the theme. Not used in production.
+# A throwaway local WordPress for checking the theme and the bridge plugin.
+# Not used in production. tests/bridge/old-look stands in for Beaver Builder
+# Theme.
 # See wp-content/themes/mhba/README.md ("Trying it locally").
 services:
   db:
@@ -26,6 +28,8 @@ services:
     volumes:
       - wp:/var/www/html
       - ./wp-content/themes/mhba:/var/www/html/wp-content/themes/mhba:ro
+      - ./wp-content/plugins/mhba-bridge:/var/www/html/wp-content/plugins/mhba-bridge:ro
+      - ./tests/bridge/old-look:/var/www/html/wp-content/themes/old-look:ro
 
   cli:
     image: wordpress:cli
@@ -41,6 +45,8 @@ services:
     volumes:
       - wp:/var/www/html
       - ./wp-content/themes/mhba:/var/www/html/wp-content/themes/mhba:ro
+      - ./wp-content/plugins/mhba-bridge:/var/www/html/wp-content/plugins/mhba-bridge:ro
+      - ./tests/bridge/old-look:/var/www/html/wp-content/themes/old-look:ro
       - ./bin:/checks:ro
 
 volumes:

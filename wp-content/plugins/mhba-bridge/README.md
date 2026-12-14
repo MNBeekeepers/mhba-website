@@ -1,0 +1,11 @@
+# MHBA bridge plugin
+
+**Temporary. Remove this plugin at the cutover.** Once the mhba theme is switched on it does nothing, so the cutover can switch the theme on first and remove the plugin after. See [ADR-0002](../../../docs/adr/0002-custom-block-theme-with-bridge-until-cutover.md) and the [glossary](../../../GLOSSARY.md).
+
+Until the cutover, the live site runs Beaver Builder Theme. This plugin loads the design system from the mhba theme, which is installed but not switched on, so the banquet page can show the new look in its body:
+
+- **Design tokens, on every page.** It reads the mhba theme's `theme.json` and loads its settings: the preset CSS variables and classes, the editor lock, and the Roboto Slab font faces, served from the mhba theme. They change nothing that doesn't use them, so Beaver Builder pages keep the old look.
+- **Section patterns.** It registers the mhba theme's patterns and their "MHBA" category.
+- **The new look, in the body of block-editor pages only.** On a page built in the block editor (one with blocks that isn't a Beaver Builder layout), it wraps the content in `<div class="mhba-new-look">` and applies `theme.json`'s styles inside it. The Beaver Themer header and footer are outside it. Posts keep the old look.
+
+It has no settings and nothing of its own to change: the new look is changed in the mhba theme. `bin/check-theme` checks the plugin under a bare classic theme in `tests/bridge/old-look`, which stands in for Beaver Builder Theme.

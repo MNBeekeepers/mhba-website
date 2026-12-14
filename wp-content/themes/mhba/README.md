@@ -39,7 +39,7 @@ Editors can only pick tokens. Custom colors, gradients, duotone, font sizes, spa
 
 ## Writing a section pattern
 
-Until the cutover, the bridge plugin loads these patterns into the live site while Beaver Builder Theme is still the active theme. So every pattern must work without this theme being switched on:
+Until the cutover, the [bridge plugin](../../plugins/mhba-bridge/README.md) loads these patterns into the live site while Beaver Builder Theme is still the active theme. So every pattern must work without this theme being switched on:
 
 1. **Use core blocks and token references only.** Colors, sizes and spacing come from presets, such as `"backgroundColor":"secondary"` or `var:preset|spacing|50`. Never use raw values or theme CSS classes. If a pattern really needs extra CSS, put it in `theme.json` under `styles.blocks`, not in a stylesheet. Under the bridge, `styles.elements` and `styles.blocks` only apply on new-look pages, so the Beaver Builder pages keep the old look; only the presets load site-wide.
 2. **Don't bundle images or other assets.** Theme-relative paths, such as `get_theme_file_uri()` or `file:./`, resolve against the active theme, which is the wrong theme under the bridge. Give the section a token color, and let editors add images from the Media Library. The one exception is the fonts in `theme.json`: the bridge registers those itself, using this theme's URL.
@@ -51,7 +51,7 @@ Editors fill patterns with content but don't restyle them.
 
 ## Checking it
 
-`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end. `bin/check-theme --keep` leaves it running, so you can check block validity in the editor with `tests/editor/validate-blocks.js`. What CI runs is in [`ci.yml`](../../../.github/workflows/ci.yml).
+`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end, then checks the [bridge plugin](../../plugins/mhba-bridge/README.md). `bin/check-theme --keep` leaves it running, so you can check block validity in the editor with `tests/editor/validate-blocks.js`. What CI runs is in [`ci.yml`](../../../.github/workflows/ci.yml).
 
 ## Trying it locally
 

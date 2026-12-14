@@ -6,6 +6,8 @@ All notable changes to the MHBA theme are documented here. The format is based o
 
 ## [Unreleased]
 
+## [0.1.0]
+
 ### Added
 - The block theme, with every design token and the editor lock in `theme.json` (#3).
 - The hero section pattern (#3).
