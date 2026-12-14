@@ -49,11 +49,11 @@ function mhba_bridge_theme_json() {
 	$data = $json;
 
 	$base = trailingslashit( $theme->get_stylesheet_directory_uri() );
-	foreach ( $data['settings']['typography']['fontFamilies'] ?? array() as $f => $family ) {
-		foreach ( $family['fontFace'] ?? array() as $i => $face ) {
-			foreach ( (array) $face['src'] as $j => $src ) {
+	foreach ( $data['settings']['typography']['fontFamilies'] ?? array() as $family_key => $family ) {
+		foreach ( $family['fontFace'] ?? array() as $face_key => $face ) {
+			foreach ( (array) $face['src'] as $src_key => $src ) {
 				if ( str_starts_with( $src, 'file:./' ) ) {
-					$data['settings']['typography']['fontFamilies'][ $f ]['fontFace'][ $i ]['src'][ $j ] = $base . substr( $src, strlen( 'file:./' ) );
+					$data['settings']['typography']['fontFamilies'][ $family_key ]['fontFace'][ $face_key ]['src'][ $src_key ] = $base . substr( $src, strlen( 'file:./' ) );
 				}
 			}
 		}
@@ -122,7 +122,7 @@ function mhba_bridge_is_new_look( $post ) {
 		&& 'page' === $post->post_type
 		&& has_blocks( $post )
 		&& ! get_post_meta( $post->ID, '_fl_builder_enabled', true )
-		&& mhba_bridge_theme();
+		&& null !== mhba_bridge_theme();
 }
 
 /**
@@ -214,10 +214,10 @@ function mhba_bridge_split_selectors( $list ) {
 add_action(
 	'wp_enqueue_scripts',
 	static function () {
-		if ( ! is_singular( 'page' ) || ! mhba_bridge_is_new_look( get_queried_object() ) ) {
+		if ( ! is_singular() || ! mhba_bridge_is_new_look( get_queried_object() ) ) {
 			return;
 		}
-		wp_register_style( 'mhba-bridge-new-look', false, array(), '0.1.0' );
+		wp_register_style( 'mhba-bridge-new-look', false, array(), null );
 		wp_add_inline_style( 'mhba-bridge-new-look', mhba_bridge_new_look_css( '.mhba-new-look' ) );
 		wp_enqueue_style( 'mhba-bridge-new-look' );
 	}
@@ -230,7 +230,7 @@ add_action(
 add_filter(
 	'the_content',
 	static function ( $content ) {
-		if ( ! is_singular( 'page' ) || ! in_the_loop() || ! is_main_query()
+		if ( ! is_singular() || ! in_the_loop() || ! is_main_query()
 			|| get_the_ID() !== get_queried_object_id() || ! mhba_bridge_is_new_look( get_post() ) ) {
 			return $content;
 		}
