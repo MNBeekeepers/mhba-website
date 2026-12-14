@@ -13,6 +13,8 @@ Each rule, term or decision is written in exactly one file; every other file lin
 | Why a decision was made | [`docs/adr/`](docs/adr/) |
 | What a term is | [`GLOSSARY.md`](GLOSSARY.md) |
 | What changed in a theme release | [`wp-content/themes/mhba/CHANGELOG.md`](wp-content/themes/mhba/CHANGELOG.md) |
+| What the bridge plugin does until the cutover | [`wp-content/plugins/mhba-bridge/README.md`](wp-content/plugins/mhba-bridge/README.md) |
+| What changed in a bridge plugin release | [`wp-content/plugins/mhba-bridge/CHANGELOG.md`](wp-content/plugins/mhba-bridge/CHANGELOG.md) |
 
 ## Theme
 

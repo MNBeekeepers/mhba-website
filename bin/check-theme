@@ -3,6 +3,9 @@
 # no PHP warnings, the design token slugs and editor lock (check-theme.php),
 # that the front end, 404 page and fonts load, that a plain page has one <h1>
 # and a "Page with hero" page none, and the footer's copyright and privacy link.
+# Then the bridge plugin, under a stand-in classic theme: the tokens and fonts
+# on every page, a Beaver Builder page unchanged, the new look only in a
+# block-editor page's body, and nothing at all once the mhba theme is on.
 #
 #   bin/check-theme          run, then remove the throwaway WordPress
 #   bin/check-theme --keep   leave it running and print the editor URLs and a
@@ -26,7 +29,8 @@ fail=0
 note() { printf '%s %s\n' "$1" "$2"; [[ "$1" == FAIL ]] && fail=1; return 0; }
 
 page=$(mktemp)
-cleanup() { rm -f "$page"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
+bb_off=$(mktemp)
+cleanup() { rm -f "$page" "$bb_off"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 die() { printf 'FAIL %s\n' "$1"; [[ -n "${2:-}" ]] && printf '%s\n' "$2"; exit 1; }
@@ -121,6 +125,146 @@ if check_page check-privacy-policy "Check privacy policy" \
 	if has "$line · $link"; then note ok "$what"; else note FAIL "$what"; fi
 else
 	note FAIL "set a privacy page"
+fi
+
+# The bridge plugin, under tests/bridge/old-look: a bare classic theme standing
+# in for Beaver Builder Theme. A "Beaver Builder page" is one with Beaver
+# Builder's _fl_builder_enabled flag; its content holds blocks too, as a page
+# first written in the block editor would, so only the flag tells them apart.
+# same_look <without> <with>: the two copies of a page differ only by CSS custom
+# properties and preset classes (.has-*), which change nothing that doesn't use
+# them, and by the font faces. Prints what else differs and fails.
+same_look() {
+	python3 - "$1" "$2" <<'EOF'
+import re, sys
+off, on = (open(p).read() for p in sys.argv[1:3])
+gs = re.compile(r'<style id="global-styles-inline-css">(.*?)</style>', re.S)
+fonts = re.compile(r'<style class="wp-fonts-local">.*?</style>\s*', re.S)
+preset = re.compile(r"\.has-[a-z0-9-]+-(color|background-color|border-color|font-size|font-family|gradient-background)")
+def rules(css):
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    return {r.strip() + "}" for r in css.split("}") if r.strip()}
+m_off, m_on = gs.search(off), gs.search(on)
+if not (m_off and m_on):
+    sys.exit("no global styles on the page")
+if fonts.sub("", gs.sub("", off)) != fonts.sub("", gs.sub("", on)):
+    sys.exit("the page differs outside its global styles and font faces")
+bad = []
+for rule in sorted(rules(m_on.group(1)) - rules(m_off.group(1))):
+    selectors, _, body = rule[:-1].partition("{")
+    declarations = [d.strip() for d in body.split(";") if d.strip()]
+    if not (all(d.startswith("--") for d in declarations)
+            or all(preset.fullmatch(s.strip()) for s in selectors.split(","))):
+        bad.append(rule)
+if bad:
+    sys.exit("new style rules: " + " ".join(bad))
+EOF
+}
+
+if out=$(wp theme activate old-look 2>&1); then note ok "the stand-in classic theme switches on"
+else note FAIL "the stand-in classic theme switches on: $out"; fi
+wp plugin deactivate mhba-bridge >/dev/null 2>&1 || true # a --keep run may have left it on
+bb_content='<!-- wp:heading --><h2 class="wp-block-heading">Old body</h2><!-- /wp:heading -->'
+if check_page check-beaver-builder-page "Check Beaver Builder page" \
+	&& wp post update "$page_id" --post_content="$bb_content" >/dev/null \
+	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then
+	bb_url="$url/?page_id=$page_id"
+	[[ $(status "$bb_url") == 200 ]] && cp "$page" "$bb_off" || note FAIL "a Beaver Builder page renders without the bridge"
+else
+	note FAIL "make a Beaver Builder page"; bb_url=""
+fi
+
+if out=$(wp plugin activate mhba-bridge 2>&1); then note ok "the bridge plugin switches on"
+else note FAIL "the bridge plugin switches on: $out"; fi
+
+if [[ -n "$bb_url" ]] && [[ $(status "$bb_url") == 200 ]]; then
+	what="a Beaver Builder page gets the design tokens"
+	has '--wp--preset--color--subtle:' && note ok "$what" || note FAIL "$what"
+	what="the heading font loads from the mhba theme"
+	has '/wp-content/themes/mhba/assets/fonts/roboto-slab-400.woff2' && note ok "$what" || note FAIL "$what"
+	what="a Beaver Builder page looks as it does without the bridge"
+	if out=$(same_look "$bb_off" "$page" 2>&1); then note ok "$what"; else note FAIL "$what: $out"; fi
+else
+	note FAIL "a Beaver Builder page renders under the bridge"
+fi
+
+# new_look_scoped: every rule in the page's new-look stylesheet targets only
+# the page body (.mhba-new-look), so the header and footer keep the old look.
+# Prints any rule that reaches outside it, and fails when there is none at all.
+new_look_scoped() {
+	python3 - "$page" <<'EOF'
+import re, sys
+m = re.search(r'<style id="mhba-bridge-new-look-inline-css">(.*?)</style>', open(sys.argv[1]).read(), re.S)
+if not m:
+    sys.exit("no new-look stylesheet on the page")
+
+def selectors(css):
+    """Every selector in css, including those nested in at-rules such as @media."""
+    found, at = [], 0
+    while (start := css.find("{", at)) != -1:
+        prelude, depth, end = css[at:start].strip(), 1, start + 1
+        while end < len(css) and depth:
+            depth += {"{": 1, "}": -1}.get(css[end], 0)
+            end += 1
+        if prelude.startswith("@"):
+            found += selectors(css[start + 1:end - 1])
+        else:
+            parts, depth, current = [], 0, ""
+            for c in prelude:  # split at top-level commas, not those in :where(...)
+                depth += {"(": 1, ")": -1}.get(c, 0)
+                if c == "," and depth == 0:
+                    parts.append(current); current = ""
+                else:
+                    current += c
+            found += [p.strip() for p in parts + [current] if p.strip()]
+        at = end
+    return found
+
+found = selectors(re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S))
+outside = [s for s in found if not re.match(r"(:where\()?\.mhba-new-look(?![\w-])", s)]
+if outside:
+    sys.exit("rules outside the page body: " + ", ".join(outside))
+if not found:
+    sys.exit("an empty new-look stylesheet")
+EOF
+}
+
+block_content='<!-- wp:pattern {"slug":"mhba/hero"} /-->'
+if check_page check-block-editor-page "Check block-editor page" \
+	&& wp post update "$page_id" --post_content="$block_content" >/dev/null \
+	&& [[ $(status "$url/?page_id=$page_id") == 200 ]]; then
+	what="a block-editor page holds the mhba/hero section pattern"
+	has 'Save the date' && note ok "$what" || note FAIL "$what"
+	what="a block-editor page's body is in the new look"
+	has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
+	what="the new look's headings use the heading font"
+	grep -qE '\.mhba-new-look [^{}]*h2[^{}]*\{[^}]*--wp--preset--font-family--heading' "$page" && note ok "$what" || note FAIL "$what"
+	what="the new look stays inside the page body"
+	if out=$(new_look_scoped 2>&1); then note ok "$what"; else note FAIL "$what: $out"; fi
+else
+	note FAIL "a block-editor page renders under the bridge"
+fi
+
+for id in $(wp post list --post_type=post --post_status=any --name=check-block-editor-post --field=ID); do
+	wp post delete "$id" --force >/dev/null
+done
+if post_id=$(wp post create --porcelain --post_type=post --post_status=publish --post_name=check-block-editor-post \
+	--post_title="Check block-editor post" --post_content="$block_content") \
+	&& [[ $(status "$url/?p=$post_id") == 200 ]]; then
+	what="a block-editor post keeps the old look"
+	has 'mhba-new-look' && note FAIL "$what" || note ok "$what"
+else
+	note FAIL "a block-editor post renders under the bridge"
+fi
+
+# At the cutover the mhba theme goes on, possibly before the plugin comes off:
+# the theme's own checks must still pass, with the bridge doing nothing.
+if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.php 2>&1) \
+	&& ! grep -qiE 'PHP (warning|notice|deprecated|fatal)|^(Warning|Notice|Deprecated|Fatal error):' <<<"$out" \
+	&& [[ $(status "$url/?page_id=$page_id") == 200 ]] && ! has 'mhba-new-look'; then
+	note ok "the bridge does nothing once the mhba theme is on"
+else
+	note FAIL "the bridge does nothing once the mhba theme is on: $out"
 fi
 
 if "${compose[@]}" logs wordpress 2>&1 | grep -qiE 'PHP (warning|notice|deprecated|fatal)'; then

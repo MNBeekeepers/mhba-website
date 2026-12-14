@@ -1,0 +1,240 @@
+<?php
+/**
+ * Plugin Name: MHBA bridge
+ * Description: Loads the mhba block theme's design system into the current site while Beaver Builder Theme is still active. Temporary: remove it at the cutover, when the mhba theme is switched on.
+ * Version: 0.1.0
+ * Requires at least: 6.9
+ * Requires PHP: 7.4
+ * Author: Minnesota Hobby Beekeepers Association
+ * Text Domain: mhba-bridge
+ *
+ * REMOVE THIS PLUGIN AT THE CUTOVER. It exists only until the mhba theme is
+ * switched on (ADR-0002), and does nothing once it is.
+ *
+ * @package mhba-bridge
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The installed mhba theme, or null when the bridge has nothing to do: the
+ * theme is missing, or it is already the active theme.
+ */
+function mhba_bridge_theme() {
+	$theme = wp_get_theme( 'mhba' );
+	if ( ! $theme->exists() || 'mhba' === get_stylesheet() || 'mhba' === get_template() ) {
+		return null;
+	}
+	return $theme;
+}
+
+/**
+ * The mhba theme's theme.json, with its "file:./" font sources made into
+ * URLs in the mhba theme. WordPress resolves "file:./" against the active
+ * theme, which under the bridge is the wrong one.
+ */
+function mhba_bridge_theme_json() {
+	static $data = null;
+	if ( null !== $data ) {
+		return $data;
+	}
+	$data  = array();
+	$theme = mhba_bridge_theme();
+	$json  = $theme ? wp_json_file_decode( $theme->get_stylesheet_directory() . '/theme.json', array( 'associative' => true ) ) : null;
+	if ( ! is_array( $json ) ) {
+		return $data;
+	}
+	$data = $json;
+
+	$base = trailingslashit( $theme->get_stylesheet_directory_uri() );
+	foreach ( $data['settings']['typography']['fontFamilies'] ?? array() as $f => $family ) {
+		foreach ( $family['fontFace'] ?? array() as $i => $face ) {
+			foreach ( (array) $face['src'] as $j => $src ) {
+				if ( str_starts_with( $src, 'file:./' ) ) {
+					$data['settings']['typography']['fontFamilies'][ $f ]['fontFace'][ $i ]['src'][ $j ] = $base . substr( $src, strlen( 'file:./' ) );
+				}
+			}
+		}
+	}
+	return $data;
+}
+
+/**
+ * The design tokens, site-wide: theme.json's settings join the active theme's
+ * data, so every page gets the preset CSS variables and classes and the font
+ * faces. Left out are theme.json's styles and the two settings that make
+ * WordPress print layout rules (block gaps, root padding), because WordPress
+ * prints those on every page, Beaver Builder pages included. Pages in the new
+ * look get them from mhba_bridge_new_look_css().
+ */
+add_filter(
+	'wp_theme_json_data_theme',
+	static function ( $theme_json ) {
+		$data = mhba_bridge_theme_json();
+		if ( empty( $data['settings'] ) ) {
+			return $theme_json;
+		}
+		$settings = $data['settings'];
+		unset( $settings['useRootPaddingAwareAlignments'], $settings['spacing']['blockGap'] );
+		return $theme_json->update_with(
+			array(
+				'version'  => $data['version'],
+				'settings' => $settings,
+			)
+		);
+	}
+);
+
+/**
+ * The mhba theme's section patterns and their category, which WordPress only
+ * registers for the active theme.
+ */
+add_action(
+	'init',
+	static function () {
+		$theme = mhba_bridge_theme();
+		if ( ! $theme ) {
+			return;
+		}
+		register_block_pattern_category( 'mhba', array( 'label' => __( 'MHBA', 'mhba-bridge' ) ) );
+		$registry = WP_Block_Patterns_Registry::get_instance();
+		foreach ( $theme->get_block_patterns() as $file => $pattern ) {
+			$path = $theme->get_stylesheet_directory() . '/patterns/' . $file;
+			if ( $registry->is_registered( $pattern['slug'] ) || ! file_exists( $path ) ) {
+				continue;
+			}
+			$pattern['filePath'] = $path;
+			register_block_pattern( $pattern['slug'], $pattern );
+		}
+	}
+);
+
+/**
+ * Whether a post is in the new look: a page built in the block editor, not a
+ * Beaver Builder layout. Posts keep the old look until the cutover.
+ *
+ * @param WP_Post|null $post The post.
+ */
+function mhba_bridge_is_new_look( $post ) {
+	return $post instanceof WP_Post
+		&& 'page' === $post->post_type
+		&& has_blocks( $post )
+		&& ! get_post_meta( $post->ID, '_fl_builder_enabled', true )
+		&& mhba_bridge_theme();
+}
+
+/**
+ * theme.json's styles, with the layout rules its settings call for, moved
+ * inside $scope so they reach only what $scope wraps.
+ *
+ * WordPress writes them for a block theme, where the page's root is :root,
+ * body or .wp-site-blocks. Each of those becomes $scope, and every other
+ * selector gets $scope in front of it.
+ *
+ * @param string $scope The selector of the element holding the new look.
+ */
+function mhba_bridge_new_look_css( $scope ) {
+	$data = mhba_bridge_theme_json();
+	if ( empty( $data['styles'] ) ) {
+		return '';
+	}
+	// Core drops block styles from theme.json output while it loads block CSS
+	// on demand; these must be complete.
+	$filtered = remove_filter( 'wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes' );
+	$css      = ( new WP_Theme_JSON( $data, 'theme' ) )->get_stylesheet( array( 'styles' ), array( 'theme' ) );
+	if ( $filtered ) {
+		add_filter( 'wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes' );
+	}
+	return mhba_bridge_scope_css( $css, $scope );
+}
+
+/**
+ * Moves every rule of $css inside $scope, including rules nested in at-rules
+ * such as @media.
+ *
+ * @param string $css   The CSS.
+ * @param string $scope The selector to move it inside.
+ */
+function mhba_bridge_scope_css( $css, $scope ) {
+	$out = '';
+	$len = strlen( $css );
+	$at  = 0;
+	while ( false !== ( $open = strpos( $css, '{', $at ) ) ) {
+		$prelude = trim( substr( $css, $at, $open - $at ) );
+		$depth   = 1;
+		for ( $close = $open + 1; $close < $len && $depth; $close++ ) {
+			$depth += ( '{' === $css[ $close ] ) - ( '}' === $css[ $close ] );
+		}
+		$body = substr( $css, $open + 1, $close - $open - 2 );
+		if ( str_starts_with( $prelude, '@' ) ) {
+			$out .= $prelude . '{' . mhba_bridge_scope_css( $body, $scope ) . '}';
+		} else {
+			$selectors = array_map(
+				static function ( $selector ) use ( $scope ) {
+					$scoped = preg_replace( '/:root(?![\w-])|(?<![\w.#-])body(?![\w-])|\.wp-site-blocks(?![\w-])/', $scope, $selector, -1, $count );
+					return $count ? $scoped : $scope . ' ' . $selector;
+				},
+				mhba_bridge_split_selectors( $prelude )
+			);
+			$out .= implode( ', ', $selectors ) . '{' . $body . '}';
+		}
+		$at = $close;
+	}
+	return $out;
+}
+
+/**
+ * Splits a selector list at its top-level commas, leaving the commas inside
+ * :where(), :is() and :not() alone.
+ *
+ * @param string $list The selector list.
+ */
+function mhba_bridge_split_selectors( $list ) {
+	$selectors = array();
+	$depth     = 0;
+	$current   = '';
+	foreach ( str_split( $list ) as $char ) {
+		$depth += ( '(' === $char ) - ( ')' === $char );
+		if ( ',' === $char && 0 === $depth ) {
+			$selectors[] = trim( $current );
+			$current     = '';
+			continue;
+		}
+		$current .= $char;
+	}
+	$selectors[] = trim( $current );
+	return array_values( array_filter( $selectors, 'strlen' ) );
+}
+
+/**
+ * On a page in the new look, the stylesheet for its body.
+ */
+add_action(
+	'wp_enqueue_scripts',
+	static function () {
+		if ( ! is_singular( 'page' ) || ! mhba_bridge_is_new_look( get_queried_object() ) ) {
+			return;
+		}
+		wp_register_style( 'mhba-bridge-new-look', false, array(), '0.1.0' );
+		wp_add_inline_style( 'mhba-bridge-new-look', mhba_bridge_new_look_css( '.mhba-new-look' ) );
+		wp_enqueue_style( 'mhba-bridge-new-look' );
+	}
+);
+
+/**
+ * On a page in the new look, its body inside the element the new look is
+ * scoped to. The header and footer are outside it.
+ */
+add_filter(
+	'the_content',
+	static function ( $content ) {
+		if ( ! is_singular( 'page' ) || ! in_the_loop() || ! is_main_query()
+			|| get_the_ID() !== get_queried_object_id() || ! mhba_bridge_is_new_look( get_post() ) ) {
+			return $content;
+		}
+		return '<div class="mhba-new-look">' . $content . '</div>';
+	},
+	20
+);
