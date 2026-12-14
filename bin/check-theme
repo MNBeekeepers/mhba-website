@@ -259,6 +259,34 @@ else
 	note FAIL "a block-editor post renders under the bridge"
 fi
 
+# The block editor's canvas, read from the settings WordPress hands it.
+editor_css() { # <post id>: the CSS the block editor's canvas gets for the post
+	wp eval '$post = get_post( '"$1"' );
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( "post" => $post ) ) );
+		foreach ( $settings["styles"] as $style ) { echo ( $style["css"] ?? "" ), "\n"; }'
+}
+heading_rule='h2[^{}]*\{[^}]*font-family: *var\(--wp--preset--font-family--heading\)'
+what="the block editor shows a page in the new look"
+if out=$(editor_css "$page_id" 2>&1); then
+	grep -qE "$heading_rule" <<<"$out" && note ok "$what" || note FAIL "$what"
+else
+	note FAIL "$what: $out"
+fi
+what="the block editor shows a new, still empty page in the new look"
+if new_id=$(wp post create --porcelain --post_type=page --post_status=auto-draft --post_title="Check new page") \
+	&& out=$(editor_css "$new_id" 2>&1); then
+	grep -qE "$heading_rule" <<<"$out" && note ok "$what" || note FAIL "$what"
+else
+	note FAIL "$what: $out"
+fi
+[[ -n "${new_id:-}" ]] && wp post delete "$new_id" --force >/dev/null
+what="the block editor shows a post in the old look"
+if out=$(editor_css "$post_id" 2>&1); then
+	grep -qE "$heading_rule" <<<"$out" && note FAIL "$what" || note ok "$what"
+else
+	note FAIL "$what: $out"
+fi
+
 # At the cutover the mhba theme goes on, possibly before the plugin comes off:
 # the theme's own checks must still pass, with the bridge doing nothing.
 if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.php 2>&1) \

@@ -238,3 +238,30 @@ add_filter(
 	},
 	20
 );
+
+/**
+ * In the block editor, a page in the new look shows it too: the canvas gets
+ * the same stylesheet as the page's body, scoped to the canvas. A new page
+ * has no blocks until its first save, but it is being built in the block
+ * editor, so it shows the new look from the start.
+ */
+add_filter(
+	'block_editor_settings_all',
+	static function ( $settings, $context ) {
+		$post = $context->post ?? null;
+		if ( $post instanceof WP_Post && '' === trim( $post->post_content ) ) {
+			$post               = clone $post;
+			$post->post_content = '<!-- wp:paragraph /-->';
+		}
+		if ( ! mhba_bridge_is_new_look( $post ) ) {
+			return $settings;
+		}
+		$settings['styles'][] = array(
+			'css'            => mhba_bridge_new_look_css( '.editor-styles-wrapper' ),
+			'__unstableType' => 'theme',
+		);
+		return $settings;
+	},
+	10,
+	2
+);
