@@ -60,6 +60,10 @@ _Avoid_: Production, prod
 A private copy of the live site where the full new look is previewed, by the Board among others, before it reaches the live site.
 _Avoid_: Dev site, test site, preview site
 
+**Staging refresh**:
+Copying the live site's files and database over the staging site. Never the reverse.
+_Avoid_: Sync, push, pull
+
 ## People
 
 **Editor**:

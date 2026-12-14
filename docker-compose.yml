@@ -29,6 +29,7 @@ services:
       - wp:/var/www/html
       - ./wp-content/themes/mhba:/var/www/html/wp-content/themes/mhba:ro
       - ./wp-content/plugins/mhba-bridge:/var/www/html/wp-content/plugins/mhba-bridge:ro
+      - ./wp-content/mu-plugins:/var/www/html/wp-content/mu-plugins:ro
       - ./tests/bridge/old-look:/var/www/html/wp-content/themes/old-look:ro
 
   cli:
@@ -46,6 +47,7 @@ services:
       - wp:/var/www/html
       - ./wp-content/themes/mhba:/var/www/html/wp-content/themes/mhba:ro
       - ./wp-content/plugins/mhba-bridge:/var/www/html/wp-content/plugins/mhba-bridge:ro
+      - ./wp-content/mu-plugins:/var/www/html/wp-content/mu-plugins:ro
       - ./tests/bridge/old-look:/var/www/html/wp-content/themes/old-look:ro
       - ./bin:/checks:ro
 
