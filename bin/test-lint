@@ -8,6 +8,8 @@
 #                           " * Expect: <text>" line from the fixture's header
 #   tests/lint/bad/*.css    appended to style.css; must fail, printing the
 #                           text after "Expect:" in the fixture's comment
+#   tests/lint/*/*.md       replace the theme's CHANGELOG.md; bad ones must
+#                           fail, printing the text after their "Expect:" line
 #
 # bin/lint first runs twice on the theme as it is, which checks PHP syntax: once
 # as is, and once with a broken PHP file added, which must fail.
@@ -46,6 +48,7 @@ run_lint() { # <fixture> -> prints lint output, returns lint's exit code
 	case "$1" in
 		*.php) cp "$1" "$theme/patterns/" ;;
 		*.css) cat "$1" >>"$theme/style.css" ;;
+		*.md) cp "$1" "$theme/CHANGELOG.md" ;;
 	esac
 	MHBA_THEME="$theme" MHBA_LINT_SKIP_PHP=1 bin/lint 2>&1
 }

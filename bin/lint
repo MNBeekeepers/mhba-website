@@ -8,6 +8,7 @@
 #   active; see wp-content/themes/mhba/README.md, "Writing a section pattern")
 # - every pattern has Slug: mhba/<file name> and Categories: mhba
 # - every font file has a license file beside it
+# - every CHANGELOG.md keeps [Unreleased] empty
 #
 # MHBA_THEME=<dir> lints a copy of the theme instead; MHBA_LINT_SKIP_PHP=1
 # skips the PHP syntax check. Both are for bin/test-lint.
@@ -132,6 +133,18 @@ for path in sorted(glob.glob(f"{sys.argv[1]}/patterns/*.php")):
             failed = True
 sys.exit(1 if failed else 0)
 EOF
+
+# Changelogs: [Unreleased] stays empty. A unit's first entry goes in [0.1.0]
+# (WORKFLOW.md, "Versioning" in quilaho/dev-workflow).
+changelogs=("$theme/CHANGELOG.md")
+while IFS= read -r -d '' f; do
+	[[ "$f" == wp-content/themes/mhba/* ]] || changelogs+=("$f")
+done < <(files '*CHANGELOG.md')
+for f in "${changelogs[@]}"; do
+	[[ -e "$f" ]] || continue
+	awk '/^## /{in_unreleased = /^## \[Unreleased\]/; next} in_unreleased && NF {found = 1} END {exit !found}' "$f" \
+		&& bad "$f: [Unreleased] has entries; a first version's entry goes under [0.1.0]"
+done
 
 # Font licenses: roboto-slab-700.woff2 needs LICENSE-roboto-slab.txt
 for f in "$theme"/assets/fonts/*.{woff2,woff,ttf,otf}; do
