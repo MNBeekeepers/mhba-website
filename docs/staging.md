@@ -104,3 +104,5 @@ The server IP is on the Cloudways server's page. In Cloudways, the staging app n
 
 - **Application Settings → SSH Access** set to enabled. A refresh may turn it off again.
 - **Access Details → Application Credentials:** an SSH user with your public key.
+
+Make the SSH user and switch SSH Access on in the Cloudways dashboard. Through the Cloudways API both report success, but the user doesn't show in the dashboard and the shell stays refused.
