@@ -10,7 +10,8 @@ There's no build step. You edit the files and they're deployed as they are.
 | `patterns/` | Section patterns, one file each, all in the "MHBA" category. |
 | `templates/`, `parts/` | Page templates and the header and footer. `page` shows the page title. "Page with hero" hides it, for pages that open with the hero, which carries the page's heading. |
 | `assets/fonts/` | Self-hosted fonts. Nothing loads from Google Fonts. |
-| `functions.php` | Hides core and remote patterns, registers the pattern category, and prints the footer's copyright line (the current year, and the privacy page link from Settings → Privacy). |
+| `inc/share-tags.php` | The share tags: `og:title`, `og:description` and `og:image` on pages, from the title, the hand-written excerpt and the featured image, so a shared link shows a preview. A tag with nothing behind it is left out, and a password-protected page's excerpt stays private. `functions.php` loads it; until the cutover the bridge loads it instead, for the new-look pages only. |
+| `functions.php` | Hides core and remote patterns, registers the pattern category, loads the share tags, and prints the footer's copyright line (the current year, and the privacy page link from Settings → Privacy). |
 
 ## Design tokens
 

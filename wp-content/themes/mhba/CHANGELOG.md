@@ -12,6 +12,7 @@ All notable changes to the MHBA theme are documented here. The format is based o
 - The block theme, with every design token and the editor lock in `theme.json` (#3).
 - The hero section pattern (#3).
 - The "Hero with photo" section pattern: a photo beside the heading, text and button (#26).
+- Share tags (`og:title`, `og:description`, `og:image`) on pages, from the title, the hand-written excerpt and the featured image, so a shared link shows a preview (#29).
 - The `page`, `index` and 404 templates, and the header and footer parts (#3).
 - The "Page with hero" template (#13).
 - The footer's copyright line (#3) and its privacy page link (#13).

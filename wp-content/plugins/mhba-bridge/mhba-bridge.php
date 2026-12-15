@@ -112,6 +112,40 @@ add_action(
 );
 
 /**
+ * Load the mhba theme's share tags (inc/share-tags.php), which the theme loads
+ * itself once it is on, so never when it is. Does nothing if the installed theme
+ * is older and lacks the file. Gives only new-look pages the tags.
+ *
+ * @param WP_Theme|null $theme The mhba theme, from mhba_bridge_theme().
+ * @return bool Whether the share tags are loaded.
+ */
+function mhba_bridge_load_share_tags( $theme ) {
+	if ( ! $theme ) {
+		return false;
+	}
+	$path = $theme->get_stylesheet_directory() . '/inc/share-tags.php';
+	if ( ! file_exists( $path ) ) {
+		return false;
+	}
+	require_once $path;
+	add_filter(
+		'mhba_share_tags_apply',
+		static function ( $apply, $post ) {
+			return mhba_bridge_is_new_look( $post );
+		},
+		10,
+		2
+	);
+	return true;
+}
+add_action(
+	'init',
+	static function () {
+		mhba_bridge_load_share_tags( mhba_bridge_theme() );
+	}
+);
+
+/**
  * Whether a post is in the new look: a page built in the block editor, not a
  * Beaver Builder layout. An empty page counts too, so a new page shows the new
  * look in the editor before its first save. Posts keep the old look until the
