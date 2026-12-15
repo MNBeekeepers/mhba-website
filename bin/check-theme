@@ -330,6 +330,8 @@ if $keep; then
 	echo "every invalid block in the mhba templates, parts and patterns."
 	echo "Run WP-CLI against it, from the repo root, with:"
 	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p mhba-check run --rm -T cli wp <command>"
+	echo "It is left on the mhba theme. To see the bridge instead (pages $page_id and"
+	echo "$bb_id, post $post_id), run that with: theme activate old-look"
 	echo "Remove it with: docker compose -p mhba-check down -v"
 fi
 
