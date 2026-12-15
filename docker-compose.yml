@@ -35,6 +35,7 @@ services:
   cli:
     image: wordpress:cli
     profiles: ["cli"]
+    command: ["sleep", "infinity"] # bin/check-theme keeps one running; "run --rm cli wp ..." still works
     user: "33:33"
     depends_on:
       - db
@@ -50,6 +51,7 @@ services:
       - ./wp-content/mu-plugins:/var/www/html/wp-content/mu-plugins:ro
       - ./tests/bridge/old-look:/var/www/html/wp-content/themes/old-look:ro
       - ./bin:/checks:ro
+      - ./docs/reference:/reference:ro
 
 volumes:
   db:

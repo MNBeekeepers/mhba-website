@@ -26,4 +26,5 @@ A theme rule that a script can check is checked by `bin/lint` or `bin/check-them
 
 - Bash, starting with a comment that says what the script does and how to run it.
 - `set -uo pipefail` at least; `-e` only when no step is meant to fail without stopping the script.
+- A check that something is left unchanged compares the whole output, before and after. Its fixtures use what the real pages use: look at them first. Each difference it accepts is named, with the reason it changes nothing a visitor sees.
 - A check prints what failed and exits non-zero; it never passes on a step that didn't run.

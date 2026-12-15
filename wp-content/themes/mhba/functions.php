@@ -3,8 +3,8 @@
  * MHBA theme setup.
  *
  * Everything visual lives in theme.json and patterns/. This file keeps the
- * block inserter limited to the design system and prints the footer's
- * copyright line.
+ * block inserter limited to the design system, prints the footer's copyright
+ * line and loads the share tags.
  *
  * @package mhba
  */
@@ -75,3 +75,9 @@ add_action(
 		);
 	}
 );
+
+/**
+ * The share tags for link previews. Until the cutover the bridge plugin loads
+ * this file instead, so it lives in a file of its own.
+ */
+require_once get_theme_file_path( 'inc/share-tags.php' );

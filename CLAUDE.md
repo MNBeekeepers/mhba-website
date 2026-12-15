@@ -1,6 +1,6 @@
 # mnbeekeepers.com rebuild
 
-Reimplementation of the website at mnbeekeepers.com. The current site is WordPress on Cloudways, fronted by Cloudflare services, and its pages are built with Beaver Builder. Beaver Builder is being phased out to drop its license cost, so the new site is built without it. The site stays on WordPress (it is easy for a future volunteer to manage), and every page must be moved off Beaver Builder before its license expires at the end of November 2027. See `docs/adr/0001-stay-on-wordpress-replace-beaver-builder.md`.
+Reimplementation of the website at mnbeekeepers.com. The current site is WordPress on Cloudways, fronted by Cloudflare services, and nearly all its pages are built with Beaver Builder (the recent newsletters are built in the block editor). Beaver Builder is being phased out to drop its license cost, so the new site is built without it. The site stays on WordPress (it is easy for a future volunteer to manage), and every page must be moved off Beaver Builder before its license expires at the end of November 2027. See `docs/adr/0001-stay-on-wordpress-replace-beaver-builder.md`.
 
 Current priorities, in order:
 
@@ -23,7 +23,7 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ### Workflow
 
-Every change follows WORKFLOW.md in quilaho/dev-workflow. This repo's overrides (the check, the theme rule, deploy) are in `docs/agents/workflow.md`. Override: CI's gate job doesn't run `bash scripts/check`, because `lint` and `check-theme` run as their own jobs in `.github/workflows/ci.yml` and would otherwise run twice. Every PR body is written with `/mattpocock-skills:pr`, including PRs opened from the app's Create PR button. Check: `bash scripts/check`. Once per clone: `git config core.hooksPath .githooks`.
+Every change follows WORKFLOW.md in quilaho/dev-workflow. This repo's overrides (the check, the theme rule, deploy) are in `docs/agents/workflow.md`. Override: CI's gate job doesn't run `bash scripts/check`, because `lint` and `check-theme` run as their own jobs in `.github/workflows/ci.yml` and would otherwise run twice. Every PR body is written with `/mattpocock-skills:pr`, including PRs opened from the app's Create PR button. Check: `bash scripts/check`. Once per clone, and again in each new worktree (creating one can reset it): `git config core.hooksPath .githooks`.
 
 ### Theme
 

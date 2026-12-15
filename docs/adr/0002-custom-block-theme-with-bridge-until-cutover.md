@@ -7,7 +7,7 @@ Status: Accepted
 
 ADR-0001 keeps the site on WordPress and requires every page to be off Beaver Builder by the end of November 2027. It left open how the design system gets into WordPress.
 
-The live site runs Beaver Builder Theme, a classic theme, with an empty child theme. Its header and footer are Beaver Themer layouts, and all 75 published pages are built with Beaver Builder. Beaver Builder Theme and Beaver Themer are both part of the Beaver Builder license, so keeping either one would keep the cost we are dropping.
+The live site runs Beaver Builder Theme, a classic theme, with an empty child theme. Its header and footer are Beaver Themer layouts, and nearly all of its published pages are built with Beaver Builder. The newsletters from July 2026 on, and the Swarmed Form page, are built in the block editor. Beaver Builder Theme and Beaver Themer are both part of the Beaver Builder license, so keeping either one would keep the cost we are dropping.
 
 WordPress runs one theme for the whole site. The banquet page has to go live in the new look before the Board approves it, while every other page stays in the old look.
 

@@ -3,20 +3,25 @@
 # no PHP warnings, the design token slugs and editor lock (check-theme.php),
 # that the front end, 404 page and fonts load, that a plain page has one <h1>
 # and a "Page with hero" page none, and the footer's copyright and privacy link.
-# Then the bridge plugin, under a stand-in classic theme: the tokens and fonts
-# on every page, a Beaver Builder page unchanged, the new look only in a
-# block-editor page's body and in the block editor's canvas for pages, and
-# nothing at all once the mhba theme is on.
+# Then the bridge plugin, under a stand-in classic theme: the new look in the
+# body of the page at /banquet/ and in its block editor, with one <h1> when it
+# opens with a hero; every other page and post, and its editor, the same with the
+# bridge as without it; and nothing at all once the mhba theme is on.
+# The banquet page, built from pages/banquet/: its look, its one <h1>, its
+# date, time, venue, prices, links and heading order, under the bridge and with
+# the mhba theme on.
+# Every block in the templates, parts, patterns and the banquet page, as the
+# editor reads it in a headless browser: none invalid.
 # Last, the staging mail catcher: email caught and logged on the staging site,
 # sent as usual anywhere else.
 #
 #   bin/check-theme          run, then remove the throwaway WordPress
-#   bin/check-theme --keep   leave it running and print the editor URLs and a
-#                            WP-CLI command, for checking block validity with
-#                            tests/editor/validate-blocks.js
+#   bin/check-theme --keep   leave it running and print the page's and the
+#                            editor's URLs and a WP-CLI command
 #
 # Uses its own compose project and port, so it never touches a WordPress
-# you started yourself with `docker compose up`.
+# you started yourself with `docker compose up`. To run it in two worktrees at
+# once, give each its own CHECK_PROJECT and WP_PORT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,20 +30,21 @@ keep=false
 
 export WP_PORT="${WP_PORT:-8089}"
 url="http://localhost:${WP_PORT}"
-compose=(docker compose --progress quiet -p mhba-check)
-wp() { "${compose[@]}" run --rm -T cli wp "$@"; }
+project="${CHECK_PROJECT:-mhba-check}"
+compose=(docker compose --progress quiet -p "$project")
+wp() { "${compose[@]}" exec -T cli wp "$@"; } # in the one running container: starting one per command took most of the run
 
 fail=0
 note() { printf '%s %s\n' "$1" "$2"; [[ "$1" == FAIL ]] && fail=1; return 0; }
 
 page=$(mktemp)
-bb_off=$(mktemp)
-cleanup() { rm -f "$page" "$bb_off"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
+others=$(mktemp -d)
+cleanup() { rm -rf "$page" "$others"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 die() { printf 'FAIL %s\n' "$1"; [[ -n "${2:-}" ]] && printf '%s\n' "$2"; exit 1; }
 
-out=$("${compose[@]}" up -d --quiet-pull db wordpress 2>&1) \
+out=$("${compose[@]}" up -d --quiet-pull db wordpress cli 2>&1) \
 	|| die "could not start WordPress in Docker (is port ${WP_PORT} free? set WP_PORT to use another)" "$out"
 
 # The WordPress image copies its files into the volume on first start, and the
@@ -86,6 +92,81 @@ h1s=() # the <h1> tags in $page, up to the first inner tag
 read_h1s() { mapfile -t h1s < <(grep -o '<h1[ >][^<]*' "$page"); }
 has() { grep -qF -- "$1" "$page"; }
 
+# main_h1s: the text of each <h1> a visitor gets in the main content of $page,
+# one per line. The site header and footer are outside it. An <h1> is left out
+# only when a display:none rule in one of the page's own <style> elements
+# matches it or an element around it. It understands selectors made of tags,
+# classes, ids, spaces and ">"; a rule with any other selector, or inside an
+# at-rule such as @media, hides nothing here.
+main_h1s() {
+	python3 - "$page" <<'EOF'
+import re, sys
+from html.parser import HTMLParser
+
+html = open(sys.argv[1]).read()
+css = re.sub(r"/\*.*?\*/", "", "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S)), flags=re.S)
+css = re.sub(r"@[^{};]*(;|\{(?:[^{}]|\{[^{}]*\})*\})", "", css)
+hiding = []  # selectors, each a list of tokens: compounds and ">"
+for prelude, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+    if re.search(r"(^|;)\s*display\s*:\s*none", body):
+        for s in prelude.split(","):
+            if re.fullmatch(r"[\w\s.#>-]+", s):
+                hiding.append(re.findall(r">|[\w.#-]+", s))
+
+def is_compound(element, compound):
+    tag, attrs = element
+    have = {tag, "#" + (attrs.get("id") or "")} | {"." + c for c in (attrs.get("class") or "").split()}
+    return set(re.findall(r"[.#]?[\w-]+", compound)) <= have
+
+def matches(path, selector):
+    """Whether selector matches the last element of path, a list from the root down."""
+    if not path or not is_compound(path[-1], selector[-1]):
+        return False
+    rest, above = selector[:-1], path[:-1]
+    if not rest:
+        return True
+    if rest[-1] == ">":
+        return matches(above, rest[:-1])
+    return any(matches(above[:i], rest) for i in range(len(above), 0, -1))
+
+VOID = set("area base br col embed hr img input link meta source track wbr".split())
+
+class Page(HTMLParser):
+    path, main, found, reading = [], False, [], False
+    def handle_starttag(self, tag, attrs):
+        if tag in VOID:
+            return
+        self.path = self.path + [(tag, dict(attrs))]
+        in_main = any(t == "main" or a.get("role") == "main" for t, a in self.path)
+        self.main = self.main or in_main
+        if tag == "h1" and in_main and not any(
+                matches(self.path[:i], s) for i in range(1, len(self.path) + 1) for s in hiding):
+            self.found, self.reading = self.found + [""], True
+    def handle_endtag(self, tag):
+        for i in range(len(self.path) - 1, -1, -1):
+            if self.path[i][0] == tag:
+                self.path = self.path[:i]
+                break
+        if tag == "h1":
+            self.reading = False
+    def handle_data(self, data):
+        if self.reading:
+            self.found[-1] += data
+
+page = Page()
+page.feed(html)
+if not page.main:
+    sys.exit("no main content on the page")
+for h1 in page.found:
+    print(" ".join(h1.split()))
+EOF
+}
+check_main_h1s() { # <what> <h1 text>...: notes whether main_h1s gives exactly these, in order
+	local what="$1" found; shift
+	if found=$(main_h1s 2>&1) && [[ "$found" == "$(printf '%s\n' "$@")" ]]; then note ok "$what"
+	else found="${found:-none}"; note FAIL "$what; found: ${found//$'\n'/ | }"; fi
+}
+
 # The footer's copyright line comes from the mhba/copyright binding, which adds
 # the privacy policy link only once a published privacy page is set. Its static
 # fallback text in parts/footer.html can hold the same year, so the binding is
@@ -132,64 +213,99 @@ fi
 
 # The bridge plugin, under tests/bridge/old-look: a bare classic theme standing
 # in for Beaver Builder Theme. A "Beaver Builder page" is one with Beaver
-# Builder's _fl_builder_enabled flag; its content holds blocks too, as a page
-# first written in the block editor would, so only the flag tells them apart.
-# same_look <without> <with>: the two copies of a page differ only by CSS custom
-# properties and preset classes (.has-*), which change nothing that doesn't use
-# them, and by the font faces. Prints what else differs and fails.
-same_look() {
-	python3 - "$1" "$2" <<'EOF'
-import re, sys
-off, on = (open(p).read() for p in sys.argv[1:3])
-gs = re.compile(r'<style id="global-styles-inline-css">(.*?)</style>', re.S)
-fonts = re.compile(r'<style class="wp-fonts-local">.*?</style>\s*', re.S)
-preset = re.compile(r"\.has-[a-z0-9-]+-(color|background-color|border-color|font-size|font-family|gradient-background)")
-def rules(css):
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    return {r.strip() + "}" for r in css.split("}") if r.strip()}
-m_off, m_on = gs.search(off), gs.search(on)
-if not (m_off and m_on):
-    sys.exit("no global styles on the page")
-if fonts.sub("", gs.sub("", off)) != fonts.sub("", gs.sub("", on)):
-    sys.exit("the page differs outside its global styles and font faces")
-bad = []
-for rule in sorted(rules(m_on.group(1)) - rules(m_off.group(1))):
-    selectors, _, body = rule[:-1].partition("{")
-    declarations = [d.strip() for d in body.split(";") if d.strip()]
-    if not (all(d.startswith("--") for d in declarations)
-            or all(preset.fullmatch(s.strip()) for s in selectors.split(","))):
-        bad.append(rule)
-if bad:
-    sys.exit("new style rules: " + " ".join(bad))
+# Builder's _fl_builder_enabled flag.
+# The stand-in prints the page title as Beaver Builder Theme does: in an <h1>
+# above the content, except on a Beaver Builder page.
+
+# editor_settings <post id>: the settings the block editor starts with for that
+# post, as an administrator gets them over HTTP, one key to a line. Left out are
+# the post lock and nonces: WordPress makes new ones for every request.
+editor_settings() {
+	[[ -s "$others/cookies" ]] || curl -s -o /dev/null -c "$others/cookies" -b 'wordpress_test_cookie=WP%20Cookie%20check' \
+		--data-urlencode log=admin --data-urlencode pwd=admin --data testcookie=1 "$url/wp-login.php"
+	curl -s -b "$others/cookies" -o "$others/editor.html" "$url/wp-admin/post.php?post=$1&action=edit"
+	python3 - "$others/editor.html" <<'EOF'
+import json, re, sys
+html = open(sys.argv[1], encoding="utf-8").read()
+start = re.search(r"initializeEditor\([^{]*", html)
+if not start:
+    sys.exit("no block editor on the page")
+settings = json.JSONDecoder().raw_decode(html, start.end())[0]
+if "styles" not in settings or "__experimentalFeatures" not in settings:
+    sys.exit("the editor settings hold no styles or features")
+for key in sorted(settings):
+    if key not in ("postLock", "postLockUtils", "nonce"):
+        print(key, json.dumps(settings[key], sort_keys=True))
 EOF
 }
 
 if out=$(wp theme activate old-look 2>&1); then note ok "the stand-in classic theme switches on"
 else note FAIL "the stand-in classic theme switches on: $out"; fi
 wp plugin deactivate mhba-bridge >/dev/null 2>&1 || true # a --keep run may have left it on
-bb_content='<!-- wp:heading --><h2 class="wp-block-heading">Old body</h2><!-- /wp:heading -->'
+# The pages and the post the bridge must leave alone: each is fetched, with its
+# editor settings, before the bridge is on and again after. The block-editor page
+# uses what the live site's block-built newsletters use and the bridge's tokens
+# would change: a preset text size, a constrained group and a custom color.
+bb_content='<!-- wp:heading {"level":1,"metadata":{"patternName":"mhba/hero"}} --><h1 class="wp-block-heading">Old body</h1><!-- /wp:heading -->'
+newsletter_content='<!-- wp:group {"metadata":{"patternName":"mhba/hero"},"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading {"level":1,"style":{"color":{"text":"#8b1d1d"}}} --><h1 class="wp-block-heading has-text-color" style="color:#8b1d1d">Newsletter heading</h1><!-- /wp:heading --><!-- wp:paragraph {"fontSize":"small"} --><p class="has-small-font-size">Small print</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+bb_id="" other_page_id="" child_id="" post_id="" parent_id=""
 if check_page check-beaver-builder-page "Check Beaver Builder page" \
 	&& wp post update "$page_id" --post_content="$bb_content" >/dev/null \
-	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then
-	bb_url="$url/?page_id=$page_id" bb_id=$page_id
-	[[ $(status "$bb_url") == 200 ]] && cp "$page" "$bb_off" || note FAIL "a Beaver Builder page renders without the bridge"
-else
-	note FAIL "make a Beaver Builder page"; bb_url="" bb_id=""
-fi
+	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then bb_id=$page_id
+else note FAIL "make a Beaver Builder page"; fi
+if check_page check-block-editor-page "Check block-editor page" \
+	&& wp post update "$page_id" --post_content="$newsletter_content" >/dev/null; then other_page_id=$page_id
+else note FAIL "make a block-editor page"; fi
+for id in $(wp post list --post_type=page,post --post_status=any --post_name__in=banquet --field=ID); do
+	wp post delete "$id" --force >/dev/null
+done
+# A Beaver Builder layout at the banquet page's own address.
+bb_banquet_id=""
+if check_page banquet "Check Beaver Builder banquet page" \
+	&& wp post update "$page_id" --post_content="$bb_content" >/dev/null \
+	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then bb_banquet_id=$page_id
+else note FAIL "make a Beaver Builder page at /banquet/"; fi
+# A page under another page may be called banquet too, at another address.
+if check_page check-parent-page "Check parent page" && parent_id=$page_id \
+	&& child_id=$(wp post create --porcelain --post_type=page --post_status=publish --post_name=banquet \
+		--post_parent="$parent_id" --post_title="Check child page" --post_content="$newsletter_content"); then :
+else note FAIL "make a page called banquet under another page"; fi
+post_id=$(wp post create --porcelain --post_type=post --post_status=publish --post_name=banquet \
+	--post_title="Check block-editor post" --post_content="$newsletter_content") || note FAIL "make a block-editor post"
+other_ids=("$bb_id" "$other_page_id" "$child_id" "$post_id" "$bb_banquet_id")
+other_names=("a Beaver Builder page" "a block-editor page" "a page called banquet under another page" "a post called banquet" "a Beaver Builder page at /banquet/")
+save_others() { # <without|with>: saves each one's page and editor settings, the home page and what a new page's editor offers
+	local id
+	[[ $(curl -s -o "$others/home.$1.html" -w '%{http_code}' "$url/") == 200 ]] || { echo "the home page does not load"; return 1; }
+	wp eval 'wp_set_current_user( 1 ); foreach ( array( "patterns", "categories" ) as $list ) {
+		foreach ( rest_do_request( new WP_REST_Request( "GET", "/wp/v2/block-patterns/$list" ) )->get_data() as $item ) { echo $list, " ", $item["name"], "\n"; } }' > "$others/offered.$1" || return 1
+	for id in "${other_ids[@]}"; do
+		[[ -n "$id" && $(curl -sL -o "$others/$id.$1.html" -w '%{http_code}' "$url/?p=$id") == 200 ]] || { echo "post ${id:-none} does not render"; return 1; }
+		editor_settings "$id" > "$others/$id.$1.editor" || return 1
+	done
+}
+if out=$(save_others without 2>&1); then note ok "the other pages and their editors load without the bridge"
+else note FAIL "the other pages and their editors load without the bridge: $out"; fi
 
 if out=$(wp plugin activate mhba-bridge 2>&1); then note ok "the bridge plugin switches on"
 else note FAIL "the bridge plugin switches on: $out"; fi
 
-if [[ -n "$bb_url" ]] && [[ $(status "$bb_url") == 200 ]]; then
-	what="a Beaver Builder page gets the design tokens"
-	has '--wp--preset--color--subtle:' && note ok "$what" || note FAIL "$what"
-	what="the heading font loads from the mhba theme"
-	has '/wp-content/themes/mhba/assets/fonts/roboto-slab-400.woff2' && note ok "$what" || note FAIL "$what"
-	what="a Beaver Builder page looks as it does without the bridge"
-	if out=$(same_look "$bb_off" "$page" 2>&1); then note ok "$what"; else note FAIL "$what: $out"; fi
-else
-	note FAIL "a Beaver Builder page renders under the bridge"
-fi
+check_others() { # notes whether each other page and its editor are as they were without the bridge
+	local i id out
+	if ! out=$(save_others with 2>&1); then note FAIL "the other pages and their editors load with the bridge: $out"; return; fi
+	if out=$(diff "$others/home.without.html" "$others/home.with.html" 2>&1); then note ok "the home page is the same with the bridge as without it"
+	else note FAIL "the home page is the same with the bridge as without it; differs: ${out:0:400}"; fi
+	if out=$(diff "$others/offered.without" "$others/offered.with" 2>&1); then note ok "a new page's editor is offered the same patterns with the bridge as without it"
+	else note FAIL "a new page's editor is offered the same patterns with the bridge as without it; differs: $out"; fi
+	for i in "${!other_ids[@]}"; do
+		id=${other_ids[$i]}
+		if out=$(diff "$others/$id.without.html" "$others/$id.with.html" 2>&1); then note ok "${other_names[$i]} is the same with the bridge as without it"
+		else note FAIL "${other_names[$i]} is the same with the bridge as without it; differs: ${out:0:400}"; fi
+		if out=$(diff "$others/$id.without.editor" "$others/$id.with.editor" 2>&1); then note ok "the editor of ${other_names[$i]} is the same with the bridge as without it"
+		else note FAIL "the editor of ${other_names[$i]} is the same with the bridge as without it; differs in: $(grep -oE '^[<>] [A-Za-z_]+' <<<"$out" | sort -u | cut -c3- | sort -u | tr '\n' ' ')"; fi
+	done
+}
+check_others
 
 # new_look_scoped: every rule in the page's new-look stylesheet targets only
 # the page body (.mhba-new-look), so the header and footer keep the old look.
@@ -232,65 +348,331 @@ if not found:
 EOF
 }
 
+# Which <h1>s the page at /banquet/ ends up with, by what it opens with. In the
+# editor, inserting a pattern leaves a copy that names it in its metadata.
 block_content='<!-- wp:pattern {"slug":"mhba/hero"} /-->'
-if check_page check-block-editor-page "Check block-editor page" \
+hero_copy='<!-- wp:group {"metadata":{"categories":["mhba"],"patternName":"mhba/hero-check"}} --><div class="wp-block-group"><!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Copied hero</h1><!-- /wp:heading --></div><!-- /wp:group -->'
+paragraph='<!-- wp:paragraph --><p>Plain text</p><!-- /wp:paragraph -->'
+title="Check page headings"
+check_page_h1s() { # <what> <content> <h1 text>...
+	if check_page banquet "$title" \
+		&& wp post update "$page_id" --post_content="$2" >/dev/null \
+		&& [[ $(status "$url/?page_id=$page_id") == 200 ]]; then
+		check_main_h1s "$1" "${@:3}"
+	else
+		note FAIL "$1: the page does not render"
+	fi
+}
+check_page_h1s "the page at /banquet/, opening with a copied hero variant, has one <h1> in its main content, the hero's" \
+	$'\n\n'"$hero_copy$paragraph" "Copied hero"
+check_page_h1s "the page at /banquet/ without a hero keeps its title" "$paragraph" "$title"
+check_page_h1s "the page at /banquet/ with a hero further down keeps its title" \
+	"$paragraph$hero_copy" "$title" "Copied hero"
+
+if check_page banquet "Check banquet address" \
 	&& wp post update "$page_id" --post_content="$block_content" >/dev/null \
 	&& [[ $(status "$url/?page_id=$page_id") == 200 ]]; then
-	what="a block-editor page holds the mhba/hero section pattern"
+	what="the page at /banquet/ holds the mhba/hero section pattern"
 	has 'Save the date' && note ok "$what" || note FAIL "$what"
-	what="a block-editor page's body is in the new look"
-	has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
+	check_main_h1s "the page at /banquet/, opening with the hero, has one <h1> in its main content, the hero's" "Save the date"
+	what="the page at /banquet/ gets the design tokens"
+	has '--wp--preset--color--subtle:' && note ok "$what" || note FAIL "$what"
+	what="the heading font loads from the mhba theme"
+	has '/wp-content/themes/mhba/assets/fonts/roboto-slab-400.woff2' && note ok "$what" || note FAIL "$what"
 	what="the new look's headings use the heading font"
 	grep -qE '\.mhba-new-look [^{}]*h2[^{}]*\{[^}]*--wp--preset--font-family--heading' "$page" && note ok "$what" || note FAIL "$what"
 	what="the new look stays inside the page body"
 	if out=$(new_look_scoped 2>&1); then note ok "$what"; else note FAIL "$what: $out"; fi
 else
-	note FAIL "a block-editor page renders under the bridge"
+	note FAIL "the page at /banquet/ renders under the bridge"
 fi
 
-for id in $(wp post list --post_type=post --post_status=any --name=check-block-editor-post --field=ID); do
-	wp post delete "$id" --force >/dev/null
-done
-if post_id=$(wp post create --porcelain --post_type=post --post_status=publish --post_name=check-block-editor-post \
-	--post_title="Check block-editor post" --post_content="$block_content") \
-	&& [[ $(status "$url/?p=$post_id") == 200 ]]; then
-	what="a block-editor post keeps the old look"
-	has 'mhba-new-look' && note FAIL "$what" || note ok "$what"
+# What changes every year on the banquet page. Update it together with
+# pages/banquet/. It is written out here, not read from content.html: a check
+# that read the page's own words would pass whatever they said.
+banquet_date='Saturday, February 20, 2027'
+banquet_time='5:00–9:00 PM'
+banquet_venue='Keller Golf Course'
+banquet_address='2168 Maplewood Dr, Maplewood, MN 55109'
+banquet_directions_url='https://www.google.com/maps/dir/?api=1&amp;destination=Keller+Golf+Course%2C+2168+Maplewood+Dr%2C+Maplewood%2C+MN+55109' # as the HTML writes it
+banquet_member_price='$60'
+banquet_non_member_price='$80'
+banquet_membership_price='$20'
+banquet_ticket_url='https://www.zeffy.com/en-US/ticketing/mhba-bee-banquet--2027'
+banquet_closing_prompt='Ready to join us?' # the registration band's heading
+
+# The banquet page, built from pages/banquet/ as its README says. The template
+# is set as post meta because only the mhba theme has it.
+banquet_id=""
+banquet_excerpt=$(cat pages/banquet/excerpt.txt 2>/dev/null) || banquet_excerpt=""
+if banquet_content=$(cat pages/banquet/content.html) && check_page banquet "MHBA Bee Banquet" \
+	&& wp post update "$page_id" --post_content="$banquet_content" --post_excerpt="$banquet_excerpt" >/dev/null \
+	&& wp post meta update "$page_id" _wp_page_template page-with-hero >/dev/null; then
+	banquet_id=$page_id
 else
-	note FAIL "a block-editor post renders under the bridge"
+	note FAIL "make the banquet page from pages/banquet/"
 fi
+# The same page with the registration band, its last section, removed, as an
+# editor does after the banquet. Each pattern's outer block is a group that
+# starts with templateLock, so the last such block is the last section.
+band_start='<!-- wp:group {"templateLock"'
+registration_band() { # <off|on>: takes the band off the banquet page, or puts it back
+	local content=$banquet_content
+	[[ "$1" == off ]] && content=${banquet_content%"$band_start"*}
+	wp eval '$r = wp_update_post( wp_slash( array( "ID" => '"$banquet_id"', "post_content" => stream_get_contents( STDIN ) ) ), true );
+		if ( is_wp_error( $r ) ) { WP_CLI::error( $r ); }' <<<"$content" >/dev/null
+}
 
-# The block editor's canvas, read from the settings WordPress hands it.
+# Share tags. The banquet page gets its excerpt and featured image as its README
+# says; a few more pages and a post show what leaves a tag out or escapes it. The
+# banquet graphic is the one image, so the check can say where it must not show.
+graphic_id=$(wp media import /reference/banquet-graphic.png --porcelain 2>/dev/null) || graphic_id=""
+graphic_url=""
+[[ -n "$graphic_id" ]] && graphic_url=$(wp post get "$graphic_id" --field=guid)
+share_fixture() { # <slug> <title> <excerpt> <image id> [wp post create args...]: sets share_id
+	local id
+	for id in $(wp post list --post_type=any --post_status=any --name="$1" --field=ID); do
+		wp post delete "$id" --force >/dev/null
+	done
+	share_id=$(wp post create --porcelain --post_status=publish --post_name="$1" --post_title="$2" \
+		--post_excerpt="$3" --post_content='<!-- wp:paragraph --><p>Share tag check body text.</p><!-- /wp:paragraph -->' "${@:5}") || return 1
+	[[ -z "$4" ]] || wp post meta update "$share_id" _thumbnail_id "$4" >/dev/null
+}
+if [[ -n "$banquet_id" ]]; then
+	[[ -z "$graphic_id" ]] || wp post meta update "$banquet_id" _thumbnail_id "$graphic_id" >/dev/null
+fi
+quoted_title='Bees & "Honey" Day'
+quoted_excerpt="Q&A with \"Bob\" & Tom's hive"
+share_no_image="" share_no_excerpt="" share_bare="" share_quoted="" share_password="" share_post=""
+share_fixture share-no-image "Share no image" "An excerpt without a picture." "" --post_type=page && share_no_image=$share_id
+share_fixture share-no-excerpt "Share no excerpt" "" "$graphic_id" --post_type=page && share_no_excerpt=$share_id
+share_fixture share-bare "Share bare" "" "" --post_type=page && share_bare=$share_id
+share_fixture share-quoted "$quoted_title" "$quoted_excerpt" "$graphic_id" --post_type=page && share_quoted=$share_id
+share_fixture share-password "Share password" "The secret excerpt." "$graphic_id" --post_type=page --post_password=hunter2 && share_password=$share_id
+share_fixture share-post "Share post" "A post's excerpt." "$graphic_id" --post_type=post && share_post=$share_id
+
+link_offsets() { # <link text> <url>: where $page links that text to that URL, one byte offset per line
+	grep -boE "<a [^>]*href=\"$(sed 's/[.?+$]/\\&/g' <<<"$2")\"[^>]*>$(sed 's/[.?+$]/\\&/g' <<<"$1")</a>" "$page" | cut -d: -f1
+}
+band_colors() { # the background color of each full-width section in $page that has one, one per line
+	grep -oE 'wp-block-group alignfull has-[a-z]+-background-color' "$page" | sed -E 's/.*has-([a-z]+)-background-color/\1/'
+}
+check_link() { # <look> <link text> <url>: notes whether $page links that text to that URL
+	[[ -n "$(link_offsets "$2" "$3")" ]] \
+		&& note ok "the banquet page $1 links \"$2\" to $3" || note FAIL "the banquet page $1 links \"$2\" to $3"
+}
+# og_tags: the og: meta tags in $page, one "property=content" line each, the
+# content as a browser reads it (entities decoded).
+og_tags() {
+	python3 - "$page" <<'EOF'
+import sys
+from html.parser import HTMLParser
+
+class Tags(HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "meta" and a.get("property", "").startswith("og:"):
+            print(a["property"] + "=" + (a.get("content") or ""))
+
+Tags().feed(open(sys.argv[1], encoding="utf-8").read())
+EOF
+}
+check_share_tags() { # <what> <post id> [property=content]...: notes whether the page has exactly these og: tags
+	local what="$1" id="$2" found; shift 2
+	if [[ -z "$id" ]] || [[ $(status "$url/?p=$id") != 200 && $(status "$url/?page_id=$id") != 200 ]]; then
+		note FAIL "$what renders"; return
+	fi
+	found=$(og_tags 2>&1)
+	if [[ "$found" == "$(printf '%s\n' "$@")" || ( $# == 0 && -z "$found" ) ]]; then note ok "$what has the share tags it should"
+	else note FAIL "$what has the share tags it should; found: ${found//$'\n'/ | }"; fi
+	grep -qiE '<b>(warning|notice|deprecated|fatal error)</b>' "$page" && note FAIL "$what: PHP errors on the page"
+	return 0
+}
+# The featured image is for link previews only: the page may name the graphic's
+# file in its og:image tag and nowhere else. WordPress's resized copies and
+# repeat uploads keep the start of the name (banquet-graphic-300x200.png), so
+# any name that starts that way counts. Reads the page fetched last.
+check_graphic_hidden() { # <what>
+	local named
+	named=$(sed -E 's/<meta property="og:image" content="[^"]*" *\/?>//g' "$page" | grep -oi 'banquet-graphic[^"&<> ]*' || true)
+	if [[ -n "$graphic_id" && -z "$named" ]] && ! has "wp-image-$graphic_id" && ! has 'wp-post-image'; then
+		note ok "$1 does not show its featured image"
+	else note FAIL "$1 does not show its featured image; named outside og:image: ${named//$'\n'/ }"; fi
+}
+# shows: whether $page has that text outside its <meta> tags. The excerpt names
+# the date and venue too, and og:description repeats it where no visitor sees it.
+shows() { sed -E 's/<meta [^>]*>//g' "$page" | grep -F -- "$1" >/dev/null; }
+check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
+	if [[ -z "$banquet_id" || $(status "$url/?page_id=$banquet_id") != 200 ]]; then
+		note FAIL "the banquet page renders $1"; return
+	fi
+	check_main_h1s "the banquet page $1 has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
+	check_link "$1" "Register" "$banquet_ticket_url"
+	local text
+	for text in "$banquet_date" "$banquet_time" "$banquet_venue" "$banquet_address" \
+		"MHBA members: $banquet_member_price" "Non-members: $banquet_non_member_price"; do
+		shows "$text" && note ok "the banquet page $1 shows \"$text\"" || note FAIL "the banquet page $1 shows \"$text\""
+	done
+	check_link "$1" "Get directions" "$banquet_directions_url"
+	check_link "$1" "Join MHBA for $banquet_membership_price before you register and get the member price" "/become_member/"
+	check_heading_order "the banquet page $1 has its headings in order: one <h1>, then <h2>s, no level skipped"
+	check_link "$1" "Visit the Bee Lab" "https://beelab.umn.edu/"
+	check_banquet_bands "$1"
+	check_share_tags "the banquet page $1" "$banquet_id" \
+		"og:title=MHBA Bee Banquet" "og:description=$banquet_excerpt" "og:image=$graphic_url"
+	check_graphic_hidden "the banquet page $1"
+}
+check_other_share_tags() { # <look>: the share tags of the fixture pages and post
+	check_share_tags "a page with an excerpt and no featured image $1" "$share_no_image" \
+		"og:title=Share no image" "og:description=An excerpt without a picture."
+	check_share_tags "a page with a featured image and no excerpt $1" "$share_no_excerpt" \
+		"og:title=Share no excerpt" "og:image=$graphic_url"
+	check_share_tags "a page with neither $1" "$share_bare" "og:title=Share bare"
+	check_share_tags "a page with quotes and ampersands in its title and excerpt $1" "$share_quoted" \
+		"og:title=$quoted_title" "og:description=$quoted_excerpt" "og:image=$graphic_url"
+	check_share_tags "a password-protected page $1 (its excerpt stays private)" "$share_password" \
+		"og:title=Share password" "og:image=$graphic_url"
+	check_share_tags "a post $1" "$share_post"
+}
+# The two closing bands: exactly two Register links to the ticketing page, one
+# between the <h1> and the closing prompt and one after the prompt; and the last
+# two background colors among the page's full-width sections differ, the last
+# not being `secondary`, the footer's color. The footer itself isn't read.
+check_banquet_bands() { # <look>
+	local what="the banquet page $1 has a Register button in the hero and another after the closing prompt"
+	local -a regs
+	mapfile -t regs < <(link_offsets Register "$banquet_ticket_url")
+	local prompt; prompt=$(grep -boF -- "$banquet_closing_prompt" "$page" | head -1 | cut -d: -f1 || true)
+	local h1; h1=$(grep -bo '<h1[ >]' "$page" | head -1 | cut -d: -f1 || true)
+	if (( ${#regs[@]} == 2 )) && [[ -n "$prompt" && -n "$h1" ]] && (( regs[0] > h1 && regs[0] < prompt && regs[1] > prompt )); then
+		note ok "$what"
+	else
+		note FAIL "$what; found ${#regs[@]} at ${regs[*]:-none}, prompt at ${prompt:-none}"
+	fi
+	what="the banquet page $1 ends with two bands of different colors, the last not secondary"
+	local -a bands
+	mapfile -t bands < <(band_colors | tail -2)
+	if (( ${#bands[@]} == 2 )) && [[ "${bands[0]}" != "${bands[1]}" && "${bands[1]}" != secondary ]]; then
+		note ok "$what"
+	else
+		note FAIL "$what; found: ${bands[*]:-none}"
+	fi
+}
+# What is left once the registration band is removed: the hero's Register link,
+# no closing prompt, the auction band, and a last background color that isn't
+# `secondary`, the footer's color. The footer itself isn't read. Puts it back.
+check_banquet_without_registration() { # <look>
+	local what="the banquet page $1 holds up without its registration band"
+	if [[ -z "$banquet_id" ]] || ! registration_band off || [[ $(status "$url/?page_id=$banquet_id") != 200 ]]; then
+		note FAIL "$what: it renders"; return
+	fi
+	check_main_h1s "the banquet page $1 without its registration band has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
+	local -a regs bands
+	mapfile -t regs < <(link_offsets Register "$banquet_ticket_url")
+	mapfile -t bands < <(band_colors | tail -1)
+	if (( ${#regs[@]} == 1 )) && ! has "$banquet_closing_prompt" && has 'Annual Auction' && has 'href="https://beelab.umn.edu/"' \
+		&& (( ${#bands[@]} == 1 )) && [[ "${bands[0]}" != secondary ]]; then
+		note ok "$what: the hero's Register button and the auction band stay, and the last band isn't secondary"
+	else
+		note FAIL "$what; Register buttons: ${#regs[@]}, last band: ${bands[*]:-none}"
+	fi
+	registration_band on || note FAIL "put the registration band back on the banquet page"
+}
+check_heading_order() { # <what>: notes whether the headings in $page's main content never skip a level
+	local out
+	if out=$(python3 - "$page" <<'PYEOF'
+import re, sys
+html = open(sys.argv[1]).read()
+main = re.split(r"</main>|<footer", html)[0]  # the old theme may have no <main>
+start = main.find('<h1 class="wp-block-heading')  # the hero's; the old theme's own title is hidden
+levels = [int(m) for m in re.findall(r"<h([1-6])[ >]", main[start:])] if start >= 0 else []
+ok = levels[:1] == [1] and 1 not in levels[1:] and all(b <= a + 1 for a, b in zip(levels, levels[1:])) and 2 in levels
+print(" ".join(f"h{l}" for l in levels) or "none")
+sys.exit(0 if ok else 1)
+PYEOF
+); then note ok "$1"; else note FAIL "$1; found: $out"; fi
+}
+check_banquet_page "under the bridge"
+for id in $share_no_image $share_no_excerpt $share_bare $share_quoted $share_password $share_post; do
+	check_share_tags "another page or post under the bridge (${id})" "$id"
+done
+# An older mhba theme, installed before share tags, has no inc/share-tags.php:
+# the bridge must skip it rather than fatal.
+what="the bridge copes with an installed mhba theme that has no share-tags file"
+if out=$(wp eval 'mkdir( "/tmp/old-mhba" ); mkdir( "/tmp/old-mhba/mhba" );
+	file_put_contents( "/tmp/old-mhba/mhba/style.css", "/*\nTheme Name: mhba\n*/" );
+	var_dump( mhba_bridge_load_share_tags( new WP_Theme( "mhba", "/tmp/old-mhba" ) ) );' 2>&1) \
+	&& grep -qx 'bool(false)' <<<"$out" && ! grep -qiE 'warning|notice|fatal' <<<"$out"; then
+	note ok "$what"
+else
+	note FAIL "$what: $out"
+fi
+what="the bridge narrows the theme's share tags to the banquet page"
+[[ $(wp eval 'echo has_filter( "mhba_share_tags_apply" ) ? "yes" : "no";' 2>&1) == yes ]] && note ok "$what" || note FAIL "$what"
+what="the banquet page's body is in the new look"
+[[ -n "$banquet_id" && $(status "$url/?page_id=$banquet_id") == 200 ]] \
+	&& has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
+check_banquet_without_registration "under the bridge"
+
+# The banquet page's block editor: the new look in its canvas, the tokens and the
+# editor lock in its settings.
 editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the post in that look
 	local out found=old
-	if ! out=$(wp eval '$post = get_post( '"$1"' );
-		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( "post" => $post ) ) );
-		foreach ( $settings["styles"] as $style ) { echo ( $style["css"] ?? "" ), "\n"; }' 2>&1); then
-		note FAIL "$3: $out"; return
-	fi
+	if ! out=$(editor_settings "$1" 2>&1); then note FAIL "$3: $out"; return; fi
 	grep -qE '\.editor-styles-wrapper [^{}]*h2[^{}]*\{[^}]*font-family: *var\(--wp--preset--font-family--heading\)' <<<"$out" && found=new
 	[[ "$found" == "$2" ]] && note ok "$3" || note FAIL "$3"
 }
-editor_look "$page_id" new "the block editor shows a page in the new look"
-if new_id=$(wp post create --porcelain --post_type=page --post_status=auto-draft --post_title="Check new page"); then
-	editor_look "$new_id" new "the block editor shows a new, still empty page in the new look"
-	wp post delete "$new_id" --force >/dev/null
-else
-	note FAIL "make a new, still empty page"
+if [[ -n "$banquet_id" ]]; then
+	editor_look "$banquet_id" new "the block editor shows the banquet page in the new look"
+	what="the banquet page's editor offers the design tokens and section patterns, and no custom colors"
+	if out=$(editor_settings "$banquet_id" 2>&1) && grep -q '"slug": "subtle"' <<<"$out" \
+		&& grep -q '"name": "mhba/hero-photo"' <<<"$out" \
+		&& grep -q '^disableCustomColors true' <<<"$out"; then note ok "$what"; else note FAIL "$what"; fi
 fi
-editor_look "$post_id" old "the block editor shows a post in the old look"
-[[ -n "$bb_id" ]] && editor_look "$bb_id" old "the block editor shows a Beaver Builder page in the old look"
+
+if [[ -n "$banquet_id" ]]; then
+	# A classic meta box, such as s2member's, makes the editor save the page a
+	# second time through wp_update_post(), which resets a template it doesn't know.
+	what="the banquet page keeps its template when it is saved under the old theme"
+	if out=$(wp eval '$id = '"$banquet_id"'; wp_update_post( array( "ID" => $id, "page_template" => "page-with-hero" ) ); echo get_page_template_slug( $id );' 2>&1) \
+		&& [[ "$out" == page-with-hero ]]; then note ok "$what"; else note FAIL "$what: $out"; fi
+	what="a preview of the banquet page as a draft is in the new look"
+	if wp post update "$banquet_id" --post_status=draft >/dev/null \
+		&& curl -s -b "$others/cookies" -o "$page" "$url/?page_id=$banquet_id&preview=true" && has '<div class="mhba-new-look">'; then note ok "$what"; else note FAIL "$what"; fi
+	wp post update "$banquet_id" --post_status=publish >/dev/null || note FAIL "publish the banquet page again"
+	wp post meta update "$banquet_id" _wp_page_template page-with-hero >/dev/null # in case a save above lost it
+fi
 
 # At the cutover the mhba theme goes on, possibly before the plugin comes off:
 # the theme's own checks must still pass, with the bridge doing nothing.
 if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.php 2>&1) \
 	&& ! grep -qiE 'PHP (warning|notice|deprecated|fatal)|^(Warning|Notice|Deprecated|Fatal error):' <<<"$out" \
-	&& [[ $(status "$url/?page_id=$page_id") == 200 ]] && ! has 'mhba-new-look'; then
+	&& [[ $(status "$url/?page_id=$banquet_id") == 200 ]] && ! has 'mhba-new-look' && ! has 'mhba-bridge'; then
 	note ok "the bridge does nothing once the mhba theme is on"
 else
 	note FAIL "the bridge does nothing once the mhba theme is on: $out"
 fi
-editor_look "$page_id" old "the bridge adds nothing to the block editor once the mhba theme is on"
+editor_look "$banquet_id" old "the bridge adds nothing to the block editor once the mhba theme is on"
+what="the bridge, still active, adds no share tags of its own once the mhba theme is on"
+wp plugin is-active mhba-bridge \
+	&& [[ $(wp eval 'echo has_filter( "mhba_share_tags_apply" ) ? "yes" : "no";' 2>&1) == no ]] && note ok "$what" || note FAIL "$what"
+
+check_banquet_page "with the mhba theme on"
+check_other_share_tags "with the mhba theme on"
+check_banquet_without_registration "with the mhba theme on"
+
+# Every block the editor would call invalid, in the theme's templates, parts and
+# patterns and in the banquet page. The image and the package hold the same
+# Playwright version, or it finds no browser.
+playwright=1.57.0
+what="the editor finds no invalid blocks"
+if out=$(docker run --rm --network host -e NODE_PATH=/tmp/node_modules -v "$PWD/tests/editor:/editor:ro" -w /tmp \
+	"mcr.microsoft.com/playwright:v${playwright}-noble" \
+	timeout 180 sh -c "npm install --silent --no-audit --no-fund playwright@${playwright} && node /editor/run-validate-blocks.js $url" 2>&1); then
+	note ok "$what: ${out##*$'\n'}"
+else
+	note FAIL "$what: $out"
+fi
 
 # The staging mail catcher: see wp-content/mu-plugins/README.md.
 send_check_mail() {
@@ -325,14 +707,14 @@ if $keep; then
 	echo "Still running (log in as admin / admin):"
 	echo "  $url/wp-admin/post-new.php?post_type=page"
 	echo "  $url/wp-admin/site-editor.php"
-	echo "Check block validity: open the site editor, then paste"
-	echo "tests/editor/validate-blocks.js into the browser console. It lists"
-	echo "every invalid block in the mhba templates, parts and patterns."
+	echo "  $url/?page_id=$banquet_id (the banquet page)"
 	echo "Run WP-CLI against it, from the repo root, with:"
-	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p mhba-check run --rm -T cli wp <command>"
-	echo "It is left on the mhba theme. To see the bridge instead (pages $page_id and"
-	echo "$bb_id, post $post_id), run that with: theme activate old-look"
-	echo "Remove it with: docker compose -p mhba-check down -v"
+	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p ${project} run --rm -T cli wp <command>"
+	echo "It is left on the mhba theme. To see the bridge instead (the banquet page,"
+	echo "and pages $bb_id and $other_page_id, which it leaves alone), run that with: theme activate old-look"
+	echo "Remove it with: docker compose -p ${project} down -v"
 fi
 
+echo
+[[ "$fail" == 0 ]] && echo "check-theme: passed." || echo "check-theme: failed. See the FAIL lines above."
 exit $fail

@@ -69,4 +69,4 @@ if ( $failures ) {
 	echo "\n", count( $failures ), " check(s) failed.\n";
 	exit( 1 );
 }
-echo "\nAll theme checks passed.\n";
+echo "\nTokens and patterns passed; more checks follow.\n";

@@ -10,5 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Loads the mhba theme's design tokens and section patterns into the current site, and the new look into the body of block-editor pages (#4)
-- Shows the new look in the block editor too, for the same pages and for new, still empty ones; posts and Beaver Builder layouts keep the old look there (#20)
+- Shows the banquet page's body in the mhba theme's new look, with its design tokens and section patterns, and changes no other page (#4, #6)
+- Shows the new look in the banquet page's block editor too (#20)
+- Hides the page title Beaver Builder Theme prints above the banquet page when it opens with a hero section pattern, so the hero's heading is the page's only main heading (#25)
+- Lets the banquet page have the "Page with hero" template before the cutover (#6)
+- Prints share tags on the banquet page, from the mhba theme's code, so a shared link shows a preview (#29)
