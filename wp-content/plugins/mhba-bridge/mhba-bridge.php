@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: MHBA bridge
- * Description: Loads the mhba block theme's design system into the current site while Beaver Builder Theme is still active. Temporary: remove it at the cutover, when the mhba theme is switched on.
+ * Description: Shows the banquet page in the mhba block theme's new look while Beaver Builder Theme is still active. Temporary: remove it at the cutover, when the mhba theme is switched on.
  * Version: 0.1.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
@@ -17,6 +17,12 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+/**
+ * The slug of the one page the bridge gives the new look: the banquet page, at
+ * /banquet/. Every other page keeps the old look until the cutover.
+ */
+const MHBA_BRIDGE_PAGE = 'banquet';
 
 /**
  * The installed mhba theme, or null when the bridge has nothing to do: the
@@ -62,34 +68,65 @@ function mhba_bridge_theme_json() {
 }
 
 /**
- * The design tokens, site-wide: theme.json's settings join the active theme's
- * data, so every page gets the preset CSS variables and classes and the font
- * faces. Left out are theme.json's styles and the two settings that make
- * WordPress print layout rules (block gaps, root padding), because WordPress
- * prints those on every page, Beaver Builder pages included. Pages in the new
- * look get them from mhba_bridge_new_look_css().
+ * The design tokens: theme.json's settings join the active theme's data, so the
+ * page gets the preset CSS variables and classes and the font faces, and its
+ * editor the editor lock. Left out are theme.json's styles and the two settings
+ * that make WordPress print layout rules (block gaps, root padding), because
+ * those would reach the header and footer too. The page's body gets them from
+ * mhba_bridge_new_look_css().
+ *
+ * @param WP_Theme_JSON_Data $theme_json The active theme's data.
  */
-add_filter(
-	'wp_theme_json_data_theme',
-	static function ( $theme_json ) {
-		$data = mhba_bridge_theme_json();
-		if ( empty( $data['settings'] ) ) {
-			return $theme_json;
-		}
-		$settings = $data['settings'];
-		unset( $settings['useRootPaddingAwareAlignments'], $settings['spacing']['blockGap'] );
-		return $theme_json->update_with(
-			array(
-				'version'  => $data['version'],
-				'settings' => $settings,
-			)
-		);
+function mhba_bridge_add_tokens( $theme_json ) {
+	$data = mhba_bridge_theme_json();
+	if ( empty( $data['settings'] ) ) {
+		return $theme_json;
+	}
+	$settings = $data['settings'];
+	unset( $settings['useRootPaddingAwareAlignments'], $settings['spacing']['blockGap'] );
+	return $theme_json->update_with(
+		array(
+			'version'  => $data['version'],
+			'settings' => $settings,
+		)
+	);
+}
+
+/**
+ * Loads the design tokens for this request, if it is for a page in the new look.
+ * Any other page must not get them: they replace WordPress's own text sizes,
+ * colors and content width, which the block-built newsletters use, and they lock
+ * the editor. WordPress has already read the active theme's data by the time the
+ * page is known, so it has to read it again.
+ *
+ * @param WP_Post|null $post The page being shown or edited.
+ */
+function mhba_bridge_load_tokens( $post ) {
+	if ( ! mhba_bridge_is_new_look( $post ) ) {
+		return;
+	}
+	add_filter( 'wp_theme_json_data_theme', 'mhba_bridge_add_tokens' );
+	wp_clean_theme_json_cache();
+}
+add_action(
+	'wp',
+	static function () {
+		mhba_bridge_load_tokens( is_singular() ? get_queried_object() : null );
+	}
+);
+add_action(
+	'load-post.php',
+	static function () {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only says which page is being edited.
+		mhba_bridge_load_tokens( isset( $_GET['post'] ) ? get_post( absint( $_GET['post'] ) ) : null );
 	}
 );
 
 /**
  * The mhba theme's section patterns and their category, which WordPress only
- * registers for the active theme.
+ * registers for the active theme. They are registered everywhere, because the
+ * editor asks for them without saying which page it is editing. That changes no
+ * page: they only show in the editor's list of patterns.
  */
 add_action(
 	'init',
@@ -114,7 +151,7 @@ add_action(
 /**
  * Load the mhba theme's share tags (inc/share-tags.php), which the theme loads
  * itself once it is on, so never when it is. Does nothing if the installed theme
- * is older and lacks the file. Gives only new-look pages the tags.
+ * is older and lacks the file. Gives only the banquet page the tags.
  *
  * @param WP_Theme|null $theme The mhba theme, from mhba_bridge_theme().
  * @return bool Whether the share tags are loaded.
@@ -146,17 +183,17 @@ add_action(
 );
 
 /**
- * Whether a post is in the new look: a page built in the block editor, not a
- * Beaver Builder layout. An empty page counts too, so a new page shows the new
- * look in the editor before its first save. Posts keep the old look until the
- * cutover.
+ * Whether a post is in the new look: only the banquet page is, the top-level page
+ * with the slug MHBA_BRIDGE_PAGE, unless it is a Beaver Builder layout. A draft
+ * counts once it has that slug.
  *
  * @param WP_Post|null $post The post.
  */
 function mhba_bridge_is_new_look( $post ) {
 	return $post instanceof WP_Post
 		&& 'page' === $post->post_type
-		&& ( has_blocks( $post ) || '' === trim( $post->post_content ) )
+		&& MHBA_BRIDGE_PAGE === $post->post_name
+		&& ! $post->post_parent
 		&& ! get_post_meta( $post->ID, '_fl_builder_enabled', true )
 		&& null !== mhba_bridge_theme();
 }

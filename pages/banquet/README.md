@@ -10,7 +10,7 @@ The [banquet page](../../GLOSSARY.md)'s content, kept here so it isn't only in a
 When the page is created, it also needs:
 
 - **Title:** MHBA Bee Banquet
-- **Address:** `/banquet/` (slug `banquet`)
+- **Address:** `/banquet/` (slug `banquet`). Set it and save first, then reload the editor: until the cutover, the [bridge plugin](../../wp-content/plugins/mhba-bridge/README.md) knows the page by its address.
 - **Photo:** the markup holds no image. Upload [`banquet-bee-photo.jpg`](../../docs/reference/banquet-bee-photo.jpg), cropped from the banquet graphic beside it, to the Media Library and add it to the hero.
 - **Photo's alt text:** "Honey bee carrying yellow pollen, standing on a white daisy". Swapping the photo clears the alt text, so write it again for the new photo.
 - **Excerpt:** the sentence in [`excerpt.txt`](excerpt.txt). Link previews use it as the description, so write it by hand: with no excerpt of its own the page has no description.
