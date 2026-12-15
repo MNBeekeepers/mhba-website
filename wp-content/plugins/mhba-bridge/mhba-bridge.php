@@ -113,8 +113,9 @@ add_action(
 
 /**
  * Whether a post is in the new look: a page built in the block editor, not a
- * Beaver Builder layout. A new page counts before its first save, while it is
- * still empty. Posts keep the old look until the cutover.
+ * Beaver Builder layout. An empty page counts too, so a new page shows the new
+ * look in the editor before its first save. Posts keep the old look until the
+ * cutover.
  *
  * @param WP_Post|null $post The post.
  */
