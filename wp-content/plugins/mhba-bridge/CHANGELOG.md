@@ -11,3 +11,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Loads the mhba theme's design tokens and section patterns into the current site, and the new look into the body of block-editor pages (#4)
+- Shows the new look in the block editor too, for the same pages and for new, still empty ones; posts and Beaver Builder layouts keep the old look there (#20)

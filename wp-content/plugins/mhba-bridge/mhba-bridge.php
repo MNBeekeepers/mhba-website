@@ -113,14 +113,16 @@ add_action(
 
 /**
  * Whether a post is in the new look: a page built in the block editor, not a
- * Beaver Builder layout. Posts keep the old look until the cutover.
+ * Beaver Builder layout. An empty page counts too, so a new page shows the new
+ * look in the editor before its first save. Posts keep the old look until the
+ * cutover.
  *
  * @param WP_Post|null $post The post.
  */
 function mhba_bridge_is_new_look( $post ) {
 	return $post instanceof WP_Post
 		&& 'page' === $post->post_type
-		&& has_blocks( $post )
+		&& ( has_blocks( $post ) || '' === trim( $post->post_content ) )
 		&& ! get_post_meta( $post->ID, '_fl_builder_enabled', true )
 		&& null !== mhba_bridge_theme();
 }
@@ -237,4 +239,24 @@ add_filter(
 		return '<div class="mhba-new-look">' . $content . '</div>';
 	},
 	20
+);
+
+/**
+ * In the block editor, a page in the new look shows it too: the canvas gets
+ * the same stylesheet as the page's body, scoped to the canvas.
+ */
+add_filter(
+	'block_editor_settings_all',
+	static function ( $settings, $context ) {
+		if ( ! mhba_bridge_is_new_look( $context->post ?? null ) ) {
+			return $settings;
+		}
+		$settings['styles'][] = array(
+			'css'            => mhba_bridge_new_look_css( '.editor-styles-wrapper' ),
+			'__unstableType' => 'theme',
+		);
+		return $settings;
+	},
+	10,
+	2
 );

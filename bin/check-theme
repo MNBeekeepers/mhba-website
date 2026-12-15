@@ -5,7 +5,8 @@
 # and a "Page with hero" page none, and the footer's copyright and privacy link.
 # Then the bridge plugin, under a stand-in classic theme: the tokens and fonts
 # on every page, a Beaver Builder page unchanged, the new look only in a
-# block-editor page's body, and nothing at all once the mhba theme is on.
+# block-editor page's body and in the block editor's canvas for pages, and
+# nothing at all once the mhba theme is on.
 # Last, the staging mail catcher: email caught and logged on the staging site,
 # sent as usual anywhere else.
 #
@@ -170,10 +171,10 @@ bb_content='<!-- wp:heading --><h2 class="wp-block-heading">Old body</h2><!-- /w
 if check_page check-beaver-builder-page "Check Beaver Builder page" \
 	&& wp post update "$page_id" --post_content="$bb_content" >/dev/null \
 	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then
-	bb_url="$url/?page_id=$page_id"
+	bb_url="$url/?page_id=$page_id" bb_id=$page_id
 	[[ $(status "$bb_url") == 200 ]] && cp "$page" "$bb_off" || note FAIL "a Beaver Builder page renders without the bridge"
 else
-	note FAIL "make a Beaver Builder page"; bb_url=""
+	note FAIL "make a Beaver Builder page"; bb_url="" bb_id=""
 fi
 
 if out=$(wp plugin activate mhba-bridge 2>&1); then note ok "the bridge plugin switches on"
@@ -259,6 +260,27 @@ else
 	note FAIL "a block-editor post renders under the bridge"
 fi
 
+# The block editor's canvas, read from the settings WordPress hands it.
+editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the post in that look
+	local out found=old
+	if ! out=$(wp eval '$post = get_post( '"$1"' );
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( "post" => $post ) ) );
+		foreach ( $settings["styles"] as $style ) { echo ( $style["css"] ?? "" ), "\n"; }' 2>&1); then
+		note FAIL "$3: $out"; return
+	fi
+	grep -qE '\.editor-styles-wrapper [^{}]*h2[^{}]*\{[^}]*font-family: *var\(--wp--preset--font-family--heading\)' <<<"$out" && found=new
+	[[ "$found" == "$2" ]] && note ok "$3" || note FAIL "$3"
+}
+editor_look "$page_id" new "the block editor shows a page in the new look"
+if new_id=$(wp post create --porcelain --post_type=page --post_status=auto-draft --post_title="Check new page"); then
+	editor_look "$new_id" new "the block editor shows a new, still empty page in the new look"
+	wp post delete "$new_id" --force >/dev/null
+else
+	note FAIL "make a new, still empty page"
+fi
+editor_look "$post_id" old "the block editor shows a post in the old look"
+[[ -n "$bb_id" ]] && editor_look "$bb_id" old "the block editor shows a Beaver Builder page in the old look"
+
 # At the cutover the mhba theme goes on, possibly before the plugin comes off:
 # the theme's own checks must still pass, with the bridge doing nothing.
 if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.php 2>&1) \
@@ -268,6 +290,7 @@ if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.
 else
 	note FAIL "the bridge does nothing once the mhba theme is on: $out"
 fi
+editor_look "$page_id" old "the bridge adds nothing to the block editor once the mhba theme is on"
 
 # The staging mail catcher: see wp-content/mu-plugins/README.md.
 send_check_mail() {
@@ -307,6 +330,8 @@ if $keep; then
 	echo "every invalid block in the mhba templates, parts and patterns."
 	echo "Run WP-CLI against it, from the repo root, with:"
 	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p mhba-check run --rm -T cli wp <command>"
+	echo "It is left on the mhba theme. To see the bridge instead (pages $page_id and"
+	echo "$bb_id, post $post_id), run that with: theme activate old-look"
 	echo "Remove it with: docker compose -p mhba-check down -v"
 fi
 
