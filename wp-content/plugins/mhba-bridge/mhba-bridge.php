@@ -113,14 +113,15 @@ add_action(
 
 /**
  * Whether a post is in the new look: a page built in the block editor, not a
- * Beaver Builder layout. Posts keep the old look until the cutover.
+ * Beaver Builder layout. A new page counts before its first save, while it is
+ * still empty. Posts keep the old look until the cutover.
  *
  * @param WP_Post|null $post The post.
  */
 function mhba_bridge_is_new_look( $post ) {
 	return $post instanceof WP_Post
 		&& 'page' === $post->post_type
-		&& has_blocks( $post )
+		&& ( has_blocks( $post ) || '' === trim( $post->post_content ) )
 		&& ! get_post_meta( $post->ID, '_fl_builder_enabled', true )
 		&& null !== mhba_bridge_theme();
 }
@@ -241,19 +242,12 @@ add_filter(
 
 /**
  * In the block editor, a page in the new look shows it too: the canvas gets
- * the same stylesheet as the page's body, scoped to the canvas. A new page
- * has no blocks until its first save, but it is being built in the block
- * editor, so it shows the new look from the start.
+ * the same stylesheet as the page's body, scoped to the canvas.
  */
 add_filter(
 	'block_editor_settings_all',
 	static function ( $settings, $context ) {
-		$post = $context->post ?? null;
-		if ( $post instanceof WP_Post && '' === trim( $post->post_content ) ) {
-			$post               = clone $post;
-			$post->post_content = '<!-- wp:paragraph /-->';
-		}
-		if ( ! mhba_bridge_is_new_look( $post ) ) {
+		if ( ! mhba_bridge_is_new_look( $context->post ?? null ) ) {
 			return $settings;
 		}
 		$settings['styles'][] = array(
