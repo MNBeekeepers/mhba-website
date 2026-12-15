@@ -378,6 +378,18 @@ if banquet_content=$(cat pages/banquet/content.html) && check_page banquet "MHBA
 else
 	note FAIL "make the banquet page from pages/banquet/"
 fi
+# The same page with the registration band, its last section, removed, as an
+# editor does after the banquet. Each pattern's outer block is a group that
+# starts with templateLock, so the last such block is the last section.
+band_start='<!-- wp:group {"templateLock"'
+banquet_no_reg_id=""
+if [[ -n "$banquet_id" ]] && check_page banquet-without-registration "MHBA Bee Banquet" \
+	&& wp post update "$page_id" --post_content="${banquet_content%"$band_start"*}" >/dev/null \
+	&& wp post meta update "$page_id" _wp_page_template page-with-hero >/dev/null; then
+	banquet_no_reg_id=$page_id
+else
+	note FAIL "make the banquet page without its registration band"
+fi
 page_id=$block_page_id
 
 check_link() { # <look> <link text> <url>: notes whether $page links that text to that URL
@@ -399,6 +411,48 @@ check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
 		"https://www.google.com/maps/dir/?api=1&amp;destination=Keller+Golf+Course%2C+2168+Maplewood+Dr%2C+Maplewood%2C+MN+55109"
 	check_link "$1" "Join MHBA for \$20 before you register and get the member price" "/become_member/"
 	check_heading_order "the banquet page $1 has its headings in order: one <h1>, then <h2>s, no level skipped"
+	check_link "$1" "Visit the Bee Lab" "https://beelab.umn.edu/"
+	check_banquet_bands "$1"
+}
+# The two closing bands: two Register buttons to the ticketing page, the hero's
+# first and the closing one after the closing prompt, and two bands of different
+# colors, the last not the footer's dark secondary.
+check_banquet_bands() { # <look>
+	local what="the banquet page $1 has a Register button in the hero and another after the closing prompt"
+	local -a regs
+	mapfile -t regs < <(grep -boE '<a [^>]*href="https://www\.zeffy\.com/en-US/ticketing/mhba-bee-banquet--2027"[^>]*>Register</a>' "$page" | cut -d: -f1)
+	local prompt; prompt=$(grep -bo 'Ready to join us?' "$page" | head -1 | cut -d: -f1)
+	local h1; h1=$(grep -bo '<h1[ >]' "$page" | head -1 | cut -d: -f1)
+	if (( ${#regs[@]} == 2 )) && [[ -n "$prompt" && -n "$h1" ]] && (( regs[0] > h1 && regs[0] < prompt && regs[1] > prompt )); then
+		note ok "$what"
+	else
+		note FAIL "$what; found ${#regs[@]} at ${regs[*]:-none}, prompt at ${prompt:-none}"
+	fi
+	what="the banquet page $1 ends with two bands of different colors, the last not the footer's secondary"
+	local -a bands
+	mapfile -t bands < <(grep -oE 'wp-block-group alignfull has-[a-z]+-background-color' "$page" | sed -E 's/.*has-([a-z]+)-background-color/\1/' | tail -2)
+	if (( ${#bands[@]} == 2 )) && [[ "${bands[0]}" != "${bands[1]}" && "${bands[1]}" != secondary ]]; then
+		note ok "$what"
+	else
+		note FAIL "$what; found: ${bands[*]:-none}"
+	fi
+}
+# What is left once the registration band is removed.
+check_banquet_without_registration() { # <look>
+	local what="the banquet page $1 holds up without its registration band"
+	if [[ -z "$banquet_no_reg_id" || $(status "$url/?page_id=$banquet_no_reg_id") != 200 ]]; then
+		note FAIL "$what: it renders"; return
+	fi
+	check_main_h1s "the banquet page $1 without its registration band has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
+	local -a regs bands
+	mapfile -t regs < <(grep -oE '<a [^>]*href="https://www\.zeffy\.com/en-US/ticketing/mhba-bee-banquet--2027"[^>]*>Register</a>' "$page")
+	mapfile -t bands < <(grep -oE 'wp-block-group alignfull has-[a-z]+-background-color' "$page" | sed -E 's/.*has-([a-z]+)-background-color/\1/' | tail -1)
+	if (( ${#regs[@]} == 1 )) && ! has 'Ready to join us?' && has 'Annual Auction' && has 'href="https://beelab.umn.edu/"' \
+		&& [[ "${bands[0]:-}" != secondary ]]; then
+		note ok "$what: the hero's Register button and the auction band stay, and the page doesn't end on the footer's color"
+	else
+		note FAIL "$what; Register buttons: ${#regs[@]}, last band: ${bands[*]:-none}"
+	fi
 }
 check_heading_order() { # <what>: notes whether the headings in $page's main content never skip a level
 	local out
@@ -417,6 +471,7 @@ PYEOF
 check_banquet_page "under the bridge"
 what="the banquet page's body is in the new look"
 has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
+check_banquet_without_registration "under the bridge"
 
 # The block editor's canvas, read from the settings WordPress hands it.
 editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the post in that look
@@ -451,6 +506,7 @@ fi
 editor_look "$page_id" old "the bridge adds nothing to the block editor once the mhba theme is on"
 
 check_banquet_page "with the mhba theme on"
+check_banquet_without_registration "with the mhba theme on"
 
 # The staging mail catcher: see wp-content/mu-plugins/README.md.
 send_check_mail() {

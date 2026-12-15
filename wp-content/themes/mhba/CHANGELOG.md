@@ -13,6 +13,7 @@ All notable changes to the MHBA theme are documented here. The format is based o
 - The hero section pattern (#3).
 - The "Hero with photo" section pattern: a photo beside the heading, text and button (#26).
 - The "Event details" section pattern: date, time, venue with a directions link, ticket prices and a note (#27).
+- The "Call-to-action band" section pattern: a heading, a line of text and one button on a quiet band (#28).
 - The `page`, `index` and 404 templates, and the header and footer parts (#3).
 - The "Page with hero" template (#13).
 - The footer's copyright line (#3) and its privacy page link (#13).
