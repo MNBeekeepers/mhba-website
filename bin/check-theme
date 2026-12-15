@@ -16,7 +16,8 @@
 #                            tests/editor/validate-blocks.js
 #
 # Uses its own compose project and port, so it never touches a WordPress
-# you started yourself with `docker compose up`.
+# you started yourself with `docker compose up`. To run it in two worktrees at
+# once, give each its own CHECK_PROJECT and WP_PORT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,7 +26,8 @@ keep=false
 
 export WP_PORT="${WP_PORT:-8089}"
 url="http://localhost:${WP_PORT}"
-compose=(docker compose --progress quiet -p mhba-check)
+project="${CHECK_PROJECT:-mhba-check}"
+compose=(docker compose --progress quiet -p "$project")
 wp() { "${compose[@]}" run --rm -T cli wp "$@"; }
 
 fail=0
@@ -329,10 +331,10 @@ if $keep; then
 	echo "tests/editor/validate-blocks.js into the browser console. It lists"
 	echo "every invalid block in the mhba templates, parts and patterns."
 	echo "Run WP-CLI against it, from the repo root, with:"
-	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p mhba-check run --rm -T cli wp <command>"
+	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p ${project} run --rm -T cli wp <command>"
 	echo "It is left on the mhba theme. To see the bridge instead (pages $page_id and"
 	echo "$bb_id, post $post_id), run that with: theme activate old-look"
-	echo "Remove it with: docker compose -p mhba-check down -v"
+	echo "Remove it with: docker compose -p ${project} down -v"
 fi
 
 exit $fail
