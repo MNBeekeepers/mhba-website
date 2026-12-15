@@ -8,8 +8,9 @@
 # block-editor page's body and in the block editor's canvas for pages, one <h1>
 # in the main content of a page that opens with a hero while every other page
 # and post keeps its title, and nothing at all once the mhba theme is on.
-# The banquet page, built from pages/banquet/: its look, its one <h1> and its
-# links, under the bridge and with the mhba theme on.
+# The banquet page, built from pages/banquet/: its look, its one <h1>, its
+# date, time, venue, prices, links and heading order, under the bridge and with
+# the mhba theme on.
 # Last, the staging mail catcher: email caught and logged on the staging site,
 # sent as usual anywhere else.
 #
@@ -380,7 +381,7 @@ fi
 page_id=$block_page_id
 
 check_link() { # <look> <link text> <url>: notes whether $page links that text to that URL
-	grep -qE "<a [^>]*href=\"$(sed 's/[.?+]/\\&/g' <<<"$3")\"[^>]*>$2</a>" "$page" \
+	grep -qE "<a [^>]*href=\"$(sed 's/[.?+]/\\&/g' <<<"$3")\"[^>]*>$(sed 's/[.?+$]/\\&/g' <<<"$2")</a>" "$page" \
 		&& note ok "the banquet page $1 links \"$2\" to $3" || note FAIL "the banquet page $1 links \"$2\" to $3"
 }
 check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
@@ -389,6 +390,29 @@ check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
 	fi
 	check_main_h1s "the banquet page $1 has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
 	check_link "$1" "Register" "https://www.zeffy.com/en-US/ticketing/mhba-bee-banquet--2027"
+	local text
+	for text in "Saturday, February 20, 2027" "5:00–9:00 PM" "Keller Golf Course" \
+		"2168 Maplewood Dr, Maplewood, MN 55109" "MHBA members: \$60" "Non-members: \$80"; do
+		has "$text" && note ok "the banquet page $1 shows \"$text\"" || note FAIL "the banquet page $1 shows \"$text\""
+	done
+	check_link "$1" "Get directions" \
+		"https://www.google.com/maps/dir/?api=1&amp;destination=Keller+Golf+Course%2C+2168+Maplewood+Dr%2C+Maplewood%2C+MN+55109"
+	check_link "$1" "Join MHBA for \$20 before you register and get the member price" "/become_member/"
+	check_heading_order "the banquet page $1 has its headings in order: one <h1>, then <h2>s, no level skipped"
+}
+check_heading_order() { # <what>: notes whether the headings in $page's main content never skip a level
+	local out
+	if out=$(python3 - "$page" <<'PYEOF'
+import re, sys
+html = open(sys.argv[1]).read()
+main = re.split(r"</main>|<footer", html)[0]  # the old theme may have no <main>
+start = main.find('<h1 class="wp-block-heading')  # the hero's; the old theme's own title is hidden
+levels = [int(m) for m in re.findall(r"<h([1-6])[ >]", main[start:])] if start >= 0 else []
+ok = levels[:1] == [1] and 1 not in levels[1:] and all(b <= a + 1 for a, b in zip(levels, levels[1:])) and 2 in levels
+print(" ".join(f"h{l}" for l in levels) or "none")
+sys.exit(0 if ok else 1)
+PYEOF
+); then note ok "$1"; else note FAIL "$1; found: $out"; fi
 }
 check_banquet_page "under the bridge"
 what="the banquet page's body is in the new look"
