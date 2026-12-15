@@ -15,6 +15,6 @@ When the page is created, it also needs:
 - **Photo's alt text:** "Honey bee carrying yellow pollen, standing on a white daisy". Swapping the photo clears the alt text, so write it again for the new photo.
 - **Excerpt:** the sentence in [`excerpt.txt`](excerpt.txt). Link previews use it as the description, so write it by hand: with no excerpt of its own the page has no description.
 - **Featured image:** the full graphic, [`banquet-graphic.png`](../../docs/reference/banquet-graphic.png), uploaded to the Media Library and set as the page's featured image. Link previews use it. The theme and the bridge never show it on the page, and the markup never holds it.
-- **Template, set last:** "Page with hero". Until the cutover the active theme doesn't have it, so the editor can't offer it. Set it with `wp post meta update <page id> _wp_page_template page-with-hero`. From then until the cutover, `wp post update` refuses to update the page ("Invalid page template"); saving in the editor still works.
+- **Template:** "Page with hero". The editor offers it once the address is saved and the editor reloaded.
 
 After the banquet, replace or remove the page's last section, the registration band; the rest of the page stands without it. It and the auction band above it have different colors so they read as two sections.

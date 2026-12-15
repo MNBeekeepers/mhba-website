@@ -213,15 +213,13 @@ fi
 
 # The bridge plugin, under tests/bridge/old-look: a bare classic theme standing
 # in for Beaver Builder Theme. A "Beaver Builder page" is one with Beaver
-# Builder's _fl_builder_enabled flag; its content holds blocks too, as a page
-# first written in the block editor would, so only the flag tells them apart.
+# Builder's _fl_builder_enabled flag.
 # The stand-in prints the page title as Beaver Builder Theme does: in an <h1>
 # above the content, except on a Beaver Builder page.
 
 # editor_settings <post id>: the settings the block editor starts with for that
 # post, as an administrator gets them over HTTP, one key to a line. Left out are
-# the lists of patterns (the bridge adds its own everywhere) and what differs on
-# every request.
+# the post lock and nonces: WordPress makes new ones for every request.
 editor_settings() {
 	[[ -s "$others/cookies" ]] || curl -s -o /dev/null -c "$others/cookies" -b 'wordpress_test_cookie=WP%20Cookie%20check' \
 		--data-urlencode log=admin --data-urlencode pwd=admin --data testcookie=1 "$url/wp-login.php"
@@ -236,7 +234,7 @@ settings = json.JSONDecoder().raw_decode(html, start.end())[0]
 if "styles" not in settings or "__experimentalFeatures" not in settings:
     sys.exit("the editor settings hold no styles or features")
 for key in sorted(settings):
-    if "BlockPattern" not in key and key not in ("postLock", "postLockUtils", "nonce"):
+    if key not in ("postLock", "postLockUtils", "nonce"):
         print(key, json.dumps(settings[key], sort_keys=True))
 EOF
 }
@@ -258,20 +256,29 @@ else note FAIL "make a Beaver Builder page"; fi
 if check_page check-block-editor-page "Check block-editor page" \
 	&& wp post update "$page_id" --post_content="$newsletter_content" >/dev/null; then other_page_id=$page_id
 else note FAIL "make a block-editor page"; fi
-for id in $(wp post list --post_type=page,post --post_status=any --post_name__in=banquet,check-block-editor-post --field=ID); do
+for id in $(wp post list --post_type=page,post --post_status=any --post_name__in=banquet --field=ID); do
 	wp post delete "$id" --force >/dev/null
 done
+# A Beaver Builder layout at the banquet page's own address.
+bb_banquet_id=""
+if check_page banquet "Check Beaver Builder banquet page" \
+	&& wp post update "$page_id" --post_content="$bb_content" >/dev/null \
+	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then bb_banquet_id=$page_id
+else note FAIL "make a Beaver Builder page at /banquet/"; fi
 # A page under another page may be called banquet too, at another address.
 if check_page check-parent-page "Check parent page" && parent_id=$page_id \
 	&& child_id=$(wp post create --porcelain --post_type=page --post_status=publish --post_name=banquet \
 		--post_parent="$parent_id" --post_title="Check child page" --post_content="$newsletter_content"); then :
 else note FAIL "make a page called banquet under another page"; fi
-post_id=$(wp post create --porcelain --post_type=post --post_status=publish --post_name=check-block-editor-post \
+post_id=$(wp post create --porcelain --post_type=post --post_status=publish --post_name=banquet \
 	--post_title="Check block-editor post" --post_content="$newsletter_content") || note FAIL "make a block-editor post"
-other_ids=("$bb_id" "$other_page_id" "$child_id" "$post_id")
-other_names=("a Beaver Builder page" "a block-editor page" "a page called banquet under another page" "a post")
-save_others() { # <without|with>: saves each one's page and editor settings
+other_ids=("$bb_id" "$other_page_id" "$child_id" "$post_id" "$bb_banquet_id")
+other_names=("a Beaver Builder page" "a block-editor page" "a page called banquet under another page" "a post called banquet" "a Beaver Builder page at /banquet/")
+save_others() { # <without|with>: saves each one's page and editor settings, the home page and what a new page's editor offers
 	local id
+	[[ $(curl -s -o "$others/home.$1.html" -w '%{http_code}' "$url/") == 200 ]] || { echo "the home page does not load"; return 1; }
+	wp eval 'wp_set_current_user( 1 ); foreach ( array( "patterns", "categories" ) as $list ) {
+		foreach ( rest_do_request( new WP_REST_Request( "GET", "/wp/v2/block-patterns/$list" ) )->get_data() as $item ) { echo $list, " ", $item["name"], "\n"; } }' > "$others/offered.$1" || return 1
 	for id in "${other_ids[@]}"; do
 		[[ -n "$id" && $(curl -sL -o "$others/$id.$1.html" -w '%{http_code}' "$url/?p=$id") == 200 ]] || { echo "post ${id:-none} does not render"; return 1; }
 		editor_settings "$id" > "$others/$id.$1.editor" || return 1
@@ -286,6 +293,10 @@ else note FAIL "the bridge plugin switches on: $out"; fi
 check_others() { # notes whether each other page and its editor are as they were without the bridge
 	local i id out
 	if ! out=$(save_others with 2>&1); then note FAIL "the other pages and their editors load with the bridge: $out"; return; fi
+	if out=$(diff "$others/home.without.html" "$others/home.with.html" 2>&1); then note ok "the home page is the same with the bridge as without it"
+	else note FAIL "the home page is the same with the bridge as without it; differs: ${out:0:400}"; fi
+	if out=$(diff "$others/offered.without" "$others/offered.with" 2>&1); then note ok "a new page's editor is offered the same patterns with the bridge as without it"
+	else note FAIL "a new page's editor is offered the same patterns with the bridge as without it; differs: $out"; fi
 	for i in "${!other_ids[@]}"; do
 		id=${other_ids[$i]}
 		if out=$(diff "$others/$id.without.html" "$others/$id.with.html" 2>&1); then note ok "${other_names[$i]} is the same with the bridge as without it"
@@ -405,10 +416,10 @@ fi
 # editor does after the banquet. Each pattern's outer block is a group that
 # starts with templateLock, so the last such block is the last section.
 band_start='<!-- wp:group {"templateLock"'
-remove_registration() { # <yes|no>: takes the band off the banquet page, or puts it back
+registration_band() { # <off|on>: takes the band off the banquet page, or puts it back
 	local content=$banquet_content
-	[[ "$1" == yes ]] && content=${banquet_content%"$band_start"*}
-	wp eval '$r = wp_update_post( wp_slash( array( "ID" => '"$banquet_id"', "post_content" => stream_get_contents( STDIN ), "page_template" => "" ) ), true );
+	[[ "$1" == off ]] && content=${banquet_content%"$band_start"*}
+	wp eval '$r = wp_update_post( wp_slash( array( "ID" => '"$banquet_id"', "post_content" => stream_get_contents( STDIN ) ) ), true );
 		if ( is_wp_error( $r ) ) { WP_CLI::error( $r ); }' <<<"$content" >/dev/null
 }
 
@@ -552,7 +563,7 @@ check_banquet_bands() { # <look>
 # `secondary`, the footer's color. The footer itself isn't read. Puts it back.
 check_banquet_without_registration() { # <look>
 	local what="the banquet page $1 holds up without its registration band"
-	if [[ -z "$banquet_id" ]] || ! remove_registration yes || [[ $(status "$url/?page_id=$banquet_id") != 200 ]]; then
+	if [[ -z "$banquet_id" ]] || ! registration_band off || [[ $(status "$url/?page_id=$banquet_id") != 200 ]]; then
 		note FAIL "$what: it renders"; return
 	fi
 	check_main_h1s "the banquet page $1 without its registration band has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
@@ -565,7 +576,7 @@ check_banquet_without_registration() { # <look>
 	else
 		note FAIL "$what; Register buttons: ${#regs[@]}, last band: ${bands[*]:-none}"
 	fi
-	remove_registration no || note FAIL "put the registration band back on the banquet page"
+	registration_band on || note FAIL "put the registration band back on the banquet page"
 }
 check_heading_order() { # <what>: notes whether the headings in $page's main content never skip a level
 	local out
@@ -613,9 +624,23 @@ editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the
 }
 if [[ -n "$banquet_id" ]]; then
 	editor_look "$banquet_id" new "the block editor shows the banquet page in the new look"
-	what="the banquet page's editor offers the design tokens and no custom colors"
+	what="the banquet page's editor offers the design tokens and section patterns, and no custom colors"
 	if out=$(editor_settings "$banquet_id" 2>&1) && grep -q '"slug": "subtle"' <<<"$out" \
+		&& grep -q '"name": "mhba/hero-photo"' <<<"$out" \
 		&& grep -q '^disableCustomColors true' <<<"$out"; then note ok "$what"; else note FAIL "$what"; fi
+fi
+
+if [[ -n "$banquet_id" ]]; then
+	# A classic meta box, such as s2member's, makes the editor save the page a
+	# second time through wp_update_post(), which resets a template it doesn't know.
+	what="the banquet page keeps its template when it is saved under the old theme"
+	if out=$(wp eval '$id = '"$banquet_id"'; wp_update_post( array( "ID" => $id, "page_template" => "page-with-hero" ) ); echo get_page_template_slug( $id );' 2>&1) \
+		&& [[ "$out" == page-with-hero ]]; then note ok "$what"; else note FAIL "$what: $out"; fi
+	what="a preview of the banquet page as a draft is in the new look"
+	if wp post update "$banquet_id" --post_status=draft >/dev/null \
+		&& curl -s -b "$others/cookies" -o "$page" "$url/?page_id=$banquet_id&preview=true" && has '<div class="mhba-new-look">'; then note ok "$what"; else note FAIL "$what"; fi
+	wp post update "$banquet_id" --post_status=publish >/dev/null || note FAIL "publish the banquet page again"
+	wp post meta update "$banquet_id" _wp_page_template page-with-hero >/dev/null # in case a save above lost it
 fi
 
 # At the cutover the mhba theme goes on, possibly before the plugin comes off:
@@ -643,7 +668,7 @@ playwright=1.57.0
 what="the editor finds no invalid blocks"
 if out=$(docker run --rm --network host -e NODE_PATH=/tmp/node_modules -v "$PWD/tests/editor:/editor:ro" -w /tmp \
 	"mcr.microsoft.com/playwright:v${playwright}-noble" \
-	sh -c "npm install --silent --no-audit --no-fund playwright@${playwright} && node /editor/run-validate-blocks.js $url" 2>&1); then
+	timeout 180 sh -c "npm install --silent --no-audit --no-fund playwright@${playwright} && node /editor/run-validate-blocks.js $url" 2>&1); then
 	note ok "$what: ${out##*$'\n'}"
 else
 	note FAIL "$what: $out"

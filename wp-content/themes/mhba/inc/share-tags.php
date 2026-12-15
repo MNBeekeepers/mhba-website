@@ -24,7 +24,7 @@ define( 'MHBA_SHARE_TAGS', true );
 
 /**
  * Whether a post gets share tags. With the theme on: pages, not posts or
- * archives. The bridge plugin narrows this to the pages it gives the new look,
+ * archives. The bridge plugin narrows this to the banquet page,
  * through the filter.
  *
  * @param WP_Post|null $post The post.

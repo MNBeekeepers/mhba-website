@@ -53,8 +53,9 @@
 	});
 	for (const item of items) walk(item, blocks.parse(item.content), '');
 
-	if (!items.length) {
+	if (!['templates', 'template-parts', 'pattern'].every((kind) => items.some((item) => item.kind === kind))) {
 		console.error('validate-blocks: found no mhba templates, parts or patterns; is the mhba theme active?');
+		return;
 	} else if (invalid.length) {
 		console.error(`validate-blocks: ${invalid.length} invalid block(s) in ${items.length} items`);
 		console.table(invalid);

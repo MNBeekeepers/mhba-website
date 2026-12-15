@@ -93,59 +93,77 @@ function mhba_bridge_add_tokens( $theme_json ) {
 }
 
 /**
- * Loads the design tokens for this request, if it is for a page in the new look.
- * Any other page must not get them: they replace WordPress's own text sizes,
- * colors and content width, which the block-built newsletters use, and they lock
- * the editor. WordPress has already read the active theme's data by the time the
- * page is known, so it has to read it again.
+ * The mhba theme's section patterns and their category, which WordPress only
+ * registers for the active theme.
+ */
+function mhba_bridge_register_patterns() {
+	$theme = mhba_bridge_theme();
+	if ( ! $theme ) {
+		return;
+	}
+	register_block_pattern_category( 'mhba', array( 'label' => __( 'MHBA', 'mhba-bridge' ) ) );
+	$registry = WP_Block_Patterns_Registry::get_instance();
+	foreach ( $theme->get_block_patterns() as $file => $pattern ) {
+		$path = $theme->get_stylesheet_directory() . '/patterns/' . $file;
+		if ( $registry->is_registered( $pattern['slug'] ) || ! file_exists( $path ) ) {
+			continue;
+		}
+		$pattern['filePath'] = $path;
+		register_block_pattern( $pattern['slug'], $pattern );
+	}
+}
+
+/**
+ * Loads the design tokens and the section patterns for this request, if it is
+ * for the page in the new look. No other page must get them. The tokens replace
+ * WordPress's own text sizes, colors and content width, which the block-built
+ * newsletters use, and lock the editor. The patterns would be offered as
+ * starting points for every new page, where they'd show in the old look.
+ *
+ * WordPress has already read the active theme's data by the time the page is
+ * known, so it has to read it again. Patterns registered after `init` reach the
+ * editor in its page's own settings, not through the list every editor asks for.
  *
  * @param WP_Post|null $post The page being shown or edited.
  */
-function mhba_bridge_load_tokens( $post ) {
+function mhba_bridge_load_design_system( $post ) {
 	if ( ! mhba_bridge_is_new_look( $post ) ) {
 		return;
 	}
 	add_filter( 'wp_theme_json_data_theme', 'mhba_bridge_add_tokens' );
 	wp_clean_theme_json_cache();
+	mhba_bridge_register_patterns();
 }
 add_action(
 	'wp',
 	static function () {
-		mhba_bridge_load_tokens( is_singular() ? get_queried_object() : null );
+		mhba_bridge_load_design_system( is_singular() ? get_queried_object() : null );
 	}
 );
 add_action(
 	'load-post.php',
 	static function () {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only says which page is being edited.
-		mhba_bridge_load_tokens( isset( $_GET['post'] ) ? get_post( absint( $_GET['post'] ) ) : null );
+		mhba_bridge_load_design_system( isset( $_GET['post'] ) ? get_post( absint( $_GET['post'] ) ) : null );
 	}
 );
 
 /**
- * The mhba theme's section patterns and their category, which WordPress only
- * registers for the active theme. They are registered everywhere, because the
- * editor asks for them without saying which page it is editing. That changes no
- * page: they only show in the editor's list of patterns.
+ * Makes the mhba theme's "Page with hero" template one the banquet page may have.
+ * Beaver Builder Theme doesn't have it, and WordPress resets a template the
+ * active theme doesn't know when a page is saved. The page looks the same with
+ * it until the cutover; from then on it keeps the page to one main heading.
  */
-add_action(
-	'init',
-	static function () {
-		$theme = mhba_bridge_theme();
-		if ( ! $theme ) {
-			return;
+add_filter(
+	'theme_page_templates',
+	static function ( $templates, $theme, $post ) {
+		if ( mhba_bridge_is_new_look( $post ) ) {
+			$templates['page-with-hero'] = __( 'Page with hero', 'mhba-bridge' );
 		}
-		register_block_pattern_category( 'mhba', array( 'label' => __( 'MHBA', 'mhba-bridge' ) ) );
-		$registry = WP_Block_Patterns_Registry::get_instance();
-		foreach ( $theme->get_block_patterns() as $file => $pattern ) {
-			$path = $theme->get_stylesheet_directory() . '/patterns/' . $file;
-			if ( $registry->is_registered( $pattern['slug'] ) || ! file_exists( $path ) ) {
-				continue;
-			}
-			$pattern['filePath'] = $path;
-			register_block_pattern( $pattern['slug'], $pattern );
-		}
-	}
+		return $templates;
+	},
+	10,
+	3
 );
 
 /**
