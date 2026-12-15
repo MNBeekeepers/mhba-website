@@ -47,8 +47,12 @@ A page whose layout is built with Beaver Builder and shown in the old look. Ever
 _Avoid_: Legacy page, old page
 
 **Banquet page**:
-The single page for the annual banquet; the first page in the new look and the Board's preview of it.
+The single page for the annual banquet; the first page in the new look and the Board's preview of it. The same page is updated for each year's banquet rather than replaced. It links to the banquet's ticketing page instead of taking registrations itself.
 _Avoid_: Banquet landing page, event page
+
+**Ticketing page**:
+The page on Zeffy where people register and pay for the banquet. It holds the attendee list; the site only links to it.
+_Avoid_: Registration form, signup page
 
 ## Sites
 
