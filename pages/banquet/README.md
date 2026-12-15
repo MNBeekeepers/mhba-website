@@ -13,3 +13,5 @@ When the page is created, it also needs:
 - **Template:** "Page with hero". Until the cutover the active theme doesn't have it, so the editor can't offer it. Set it with `wp post meta update <page id> _wp_page_template page-with-hero`.
 - **Photo:** the markup holds no image. Upload [`banquet-bee-photo.jpg`](../../docs/reference/banquet-bee-photo.jpg), cropped from the banquet graphic beside it, to the Media Library and add it to the hero.
 - **Photo's alt text:** "Honey bee carrying yellow pollen, standing on a white daisy". Swapping the photo clears the alt text, so write it again for the new photo.
+
+The page ends with two call-to-action bands: the auction band (`subtle`) and the registration band (`accent`, the color for calls to action, with a `secondary` button so it shows on it). The registration band is the last section and the closing Register button's home, so after the banquet an editor can replace or remove it without touching the rest. The two colors differ so the bands read as separate sections, and neither is `secondary`, so the last band doesn't run into the footer, with or without the registration band.
