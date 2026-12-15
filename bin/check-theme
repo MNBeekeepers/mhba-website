@@ -715,4 +715,6 @@ if $keep; then
 	echo "Remove it with: docker compose -p ${project} down -v"
 fi
 
+echo
+[[ "$fail" == 0 ]] && echo "check-theme: passed." || echo "check-theme: failed. See the FAIL lines above."
 exit $fail
