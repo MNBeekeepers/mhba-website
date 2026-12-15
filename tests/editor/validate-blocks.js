@@ -1,11 +1,13 @@
 // Lists every invalid block in the mhba theme's templates, template parts and
-// section patterns, the way the editor sees them.
+// section patterns, and in the banquet page, the way the editor sees them.
 //
 // Run `bin/check-theme --keep`, log in to the site editor it prints
 // (admin / admin), open the browser console and paste this whole file. It
 // parses each template and part whose theme is mhba, and each pattern whose
-// name starts with mhba/, with wp.blocks.parse, and walks every block's
-// isValid. A block the editor does not know (core/missing) counts as invalid.
+// name starts with mhba/, and the page at the slug banquet, which
+// bin/check-theme builds from pages/banquet/, with wp.blocks.parse, and walks
+// every block's isValid. A block the editor does not know (core/missing) counts
+// as invalid.
 //
 // It ends with "validate-blocks: no invalid blocks in N items" when all is
 // well, or a table of the invalid blocks.
@@ -27,6 +29,12 @@
 	for (const p of patterns.filter((p) => p.name.startsWith('mhba/'))) {
 		items.push({ kind: 'pattern', name: p.name, content: p.content });
 	}
+	const pages = await apiFetch({ path: '/wp/v2/pages?slug=banquet&context=edit' });
+	if (!pages.some((p) => p.content.raw.trim())) {
+		console.error('validate-blocks: the banquet page is missing or empty; did bin/check-theme build it?');
+		return;
+	}
+	for (const p of pages) items.push({ kind: 'page', name: p.slug, content: p.content.raw });
 
 	// Each validation issue is a printf-style message and its values. The
 	// generic "Block validation failed" issue only dumps both markups, so skip it.

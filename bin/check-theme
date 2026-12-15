@@ -8,6 +8,8 @@
 # block-editor page's body and in the block editor's canvas for pages, one <h1>
 # in the main content of a page that opens with a hero while every other page
 # and post keeps its title, and nothing at all once the mhba theme is on.
+# The banquet page, built from pages/banquet/: its look, its one <h1> and its
+# links, under the bridge and with the mhba theme on.
 # Last, the staging mail catcher: email caught and logged on the staging site,
 # sent as usual anywhere else.
 #
@@ -350,6 +352,8 @@ else
 	note FAIL "a block-editor page renders under the bridge"
 fi
 
+block_page_id=$page_id
+
 for id in $(wp post list --post_type=post --post_status=any --name=check-block-editor-post --field=ID); do
 	wp post delete "$id" --force >/dev/null
 done
@@ -362,6 +366,33 @@ if post_id=$(wp post create --porcelain --post_type=post --post_status=publish -
 else
 	note FAIL "a block-editor post renders under the bridge"
 fi
+
+# The banquet page, built from pages/banquet/ as its README says. The template
+# is set as post meta because only the mhba theme has it.
+banquet_id=""
+if banquet_content=$(cat pages/banquet/content.html) && check_page banquet "MHBA Bee Banquet" \
+	&& wp post update "$page_id" --post_content="$banquet_content" >/dev/null \
+	&& wp post meta update "$page_id" _wp_page_template page-with-hero >/dev/null; then
+	banquet_id=$page_id
+else
+	note FAIL "make the banquet page from pages/banquet/"
+fi
+page_id=$block_page_id
+
+check_link() { # <look> <link text> <url>: notes whether $page links that text to that URL
+	grep -qE "<a [^>]*href=\"$(sed 's/[.?+]/\\&/g' <<<"$3")\"[^>]*>$2</a>" "$page" \
+		&& note ok "the banquet page $1 links \"$2\" to $3" || note FAIL "the banquet page $1 links \"$2\" to $3"
+}
+check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
+	if [[ -z "$banquet_id" || $(status "$url/?page_id=$banquet_id") != 200 ]]; then
+		note FAIL "the banquet page renders $1"; return
+	fi
+	check_main_h1s "the banquet page $1 has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
+	check_link "$1" "Register" "https://www.zeffy.com/en-US/ticketing/mhba-bee-banquet--2027"
+}
+check_banquet_page "under the bridge"
+what="the banquet page's body is in the new look"
+has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
 
 # The block editor's canvas, read from the settings WordPress hands it.
 editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the post in that look
@@ -394,6 +425,8 @@ else
 	note FAIL "the bridge does nothing once the mhba theme is on: $out"
 fi
 editor_look "$page_id" old "the bridge adds nothing to the block editor once the mhba theme is on"
+
+check_banquet_page "with the mhba theme on"
 
 # The staging mail catcher: see wp-content/mu-plugins/README.md.
 send_check_mail() {
@@ -430,7 +463,8 @@ if $keep; then
 	echo "  $url/wp-admin/site-editor.php"
 	echo "Check block validity: open the site editor, then paste"
 	echo "tests/editor/validate-blocks.js into the browser console. It lists"
-	echo "every invalid block in the mhba templates, parts and patterns."
+	echo "every invalid block in the mhba templates, parts and patterns, and in"
+	echo "the banquet page ($url/?page_id=$banquet_id)."
 	echo "Run WP-CLI against it, from the repo root, with:"
 	echo "  WP_PORT=${WP_PORT} docker compose --progress quiet -p ${project} run --rm -T cli wp <command>"
 	echo "It is left on the mhba theme. To see the bridge instead (pages $page_id and"
