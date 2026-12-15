@@ -128,6 +128,32 @@ function mhba_bridge_is_new_look( $post ) {
 }
 
 /**
+ * Whether a post is a page in the new look whose first block is a hero section
+ * pattern: mhba/hero or a variant of it, mhba/hero-*. The hero carries the
+ * page's main heading.
+ *
+ * A pattern inserted in the editor is a copy that names the pattern in its
+ * metadata; a core/pattern block names it in its slug.
+ *
+ * @param WP_Post|null $post The post.
+ */
+function mhba_bridge_opens_with_hero( $post ) {
+	if ( ! mhba_bridge_is_new_look( $post ) ) {
+		return false;
+	}
+	foreach ( parse_blocks( $post->post_content ) as $block ) {
+		if ( null === $block['blockName'] && '' === trim( $block['innerHTML'] ) ) {
+			continue; // Whitespace between blocks.
+		}
+		$name = 'core/pattern' === $block['blockName']
+			? ( $block['attrs']['slug'] ?? '' )
+			: ( $block['attrs']['metadata']['patternName'] ?? '' );
+		return 1 === preg_match( '#^mhba/hero(-|$)#', $name );
+	}
+	return false;
+}
+
+/**
  * theme.json's styles, with the layout rules its settings call for, moved
  * inside $scope so they reach only what $scope wraps.
  *
@@ -222,6 +248,26 @@ add_action(
 		wp_register_style( 'mhba-bridge-new-look', false, array(), null );
 		wp_add_inline_style( 'mhba-bridge-new-look', mhba_bridge_new_look_css( '.mhba-new-look' ) );
 		wp_enqueue_style( 'mhba-bridge-new-look' );
+	}
+);
+
+/**
+ * On a page that opens with a hero, hides the page title Beaver Builder Theme
+ * prints above the content, so the hero's heading is the page's only <h1>.
+ * display: none hides it from screen readers too.
+ */
+add_action(
+	'wp_enqueue_scripts',
+	static function () {
+		if ( ! is_singular() || ! mhba_bridge_opens_with_hero( get_queried_object() ) ) {
+			return;
+		}
+		wp_register_style( 'mhba-bridge-page-title', false, array(), null );
+		wp_add_inline_style(
+			'mhba-bridge-page-title',
+			sprintf( '#fl-post-%d > .fl-post-header { display: none; }', get_queried_object_id() )
+		);
+		wp_enqueue_style( 'mhba-bridge-page-title' );
 	}
 );
 

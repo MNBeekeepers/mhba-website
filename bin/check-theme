@@ -5,8 +5,9 @@
 # and a "Page with hero" page none, and the footer's copyright and privacy link.
 # Then the bridge plugin, under a stand-in classic theme: the tokens and fonts
 # on every page, a Beaver Builder page unchanged, the new look only in a
-# block-editor page's body and in the block editor's canvas for pages, and
-# nothing at all once the mhba theme is on.
+# block-editor page's body and in the block editor's canvas for pages, one <h1>
+# in the main content of a page that opens with a hero while every other page
+# and post keeps its title, and nothing at all once the mhba theme is on.
 # Last, the staging mail catcher: email caught and logged on the staging site,
 # sent as usual anywhere else.
 #
@@ -88,6 +89,81 @@ h1s=() # the <h1> tags in $page, up to the first inner tag
 read_h1s() { mapfile -t h1s < <(grep -o '<h1[ >][^<]*' "$page"); }
 has() { grep -qF -- "$1" "$page"; }
 
+# main_h1s: the text of each <h1> a visitor gets in the main content of $page,
+# one per line. The site header and footer are outside it. An <h1> is left out
+# only when a display:none rule in one of the page's own <style> elements
+# matches it or an element around it. It understands selectors made of tags,
+# classes, ids, spaces and ">"; a rule with any other selector, or inside an
+# at-rule such as @media, hides nothing here.
+main_h1s() {
+	python3 - "$page" <<'EOF'
+import re, sys
+from html.parser import HTMLParser
+
+html = open(sys.argv[1]).read()
+css = re.sub(r"/\*.*?\*/", "", "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S)), flags=re.S)
+css = re.sub(r"@[^{};]*(;|\{(?:[^{}]|\{[^{}]*\})*\})", "", css)
+hiding = []  # selectors, each a list of tokens: compounds and ">"
+for prelude, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+    if re.search(r"(^|;)\s*display\s*:\s*none", body):
+        for s in prelude.split(","):
+            if re.fullmatch(r"[\w\s.#>-]+", s):
+                hiding.append(re.findall(r">|[\w.#-]+", s))
+
+def is_compound(element, compound):
+    tag, attrs = element
+    have = {tag, "#" + (attrs.get("id") or "")} | {"." + c for c in (attrs.get("class") or "").split()}
+    return set(re.findall(r"[.#]?[\w-]+", compound)) <= have
+
+def matches(path, selector):
+    """Whether selector matches the last element of path, a list from the root down."""
+    if not path or not is_compound(path[-1], selector[-1]):
+        return False
+    rest, above = selector[:-1], path[:-1]
+    if not rest:
+        return True
+    if rest[-1] == ">":
+        return matches(above, rest[:-1])
+    return any(matches(above[:i], rest) for i in range(len(above), 0, -1))
+
+VOID = set("area base br col embed hr img input link meta source track wbr".split())
+
+class Page(HTMLParser):
+    path, main, found, reading = [], False, [], False
+    def handle_starttag(self, tag, attrs):
+        if tag in VOID:
+            return
+        self.path = self.path + [(tag, dict(attrs))]
+        in_main = any(t == "main" or a.get("role") == "main" for t, a in self.path)
+        self.main = self.main or in_main
+        if tag == "h1" and in_main and not any(
+                matches(self.path[:i], s) for i in range(1, len(self.path) + 1) for s in hiding):
+            self.found, self.reading = self.found + [""], True
+    def handle_endtag(self, tag):
+        for i in range(len(self.path) - 1, -1, -1):
+            if self.path[i][0] == tag:
+                self.path = self.path[:i]
+                break
+        if tag == "h1":
+            self.reading = False
+    def handle_data(self, data):
+        if self.reading:
+            self.found[-1] += data
+
+page = Page()
+page.feed(html)
+if not page.main:
+    sys.exit("no main content on the page")
+for h1 in page.found:
+    print(" ".join(h1.split()))
+EOF
+}
+check_main_h1s() { # <what> <h1 text>...: notes whether main_h1s gives exactly these, in order
+	local what="$1" found; shift
+	if found=$(main_h1s 2>&1) && [[ "$found" == "$(printf '%s\n' "$@")" ]]; then note ok "$what"
+	else found="${found:-none}"; note FAIL "$what; found: ${found//$'\n'/ | }"; fi
+}
+
 # The footer's copyright line comes from the mhba/copyright binding, which adds
 # the privacy policy link only once a published privacy page is set. Its static
 # fallback text in parts/footer.html can hold the same year, so the binding is
@@ -136,6 +212,8 @@ fi
 # in for Beaver Builder Theme. A "Beaver Builder page" is one with Beaver
 # Builder's _fl_builder_enabled flag; its content holds blocks too, as a page
 # first written in the block editor would, so only the flag tells them apart.
+# The stand-in prints the page title as Beaver Builder Theme does: in an <h1>
+# above the content, except on a Beaver Builder page.
 # same_look <without> <with>: the two copies of a page differ only by CSS custom
 # properties and preset classes (.has-*), which change nothing that doesn't use
 # them, and by the font faces. Prints what else differs and fails.
@@ -169,7 +247,7 @@ EOF
 if out=$(wp theme activate old-look 2>&1); then note ok "the stand-in classic theme switches on"
 else note FAIL "the stand-in classic theme switches on: $out"; fi
 wp plugin deactivate mhba-bridge >/dev/null 2>&1 || true # a --keep run may have left it on
-bb_content='<!-- wp:heading --><h2 class="wp-block-heading">Old body</h2><!-- /wp:heading -->'
+bb_content='<!-- wp:heading {"level":1,"metadata":{"patternName":"mhba/hero"}} --><h1 class="wp-block-heading">Old body</h1><!-- /wp:heading -->'
 if check_page check-beaver-builder-page "Check Beaver Builder page" \
 	&& wp post update "$page_id" --post_content="$bb_content" >/dev/null \
 	&& wp post meta update "$page_id" _fl_builder_enabled 1 >/dev/null; then
@@ -189,6 +267,7 @@ if [[ -n "$bb_url" ]] && [[ $(status "$bb_url") == 200 ]]; then
 	has '/wp-content/themes/mhba/assets/fonts/roboto-slab-400.woff2' && note ok "$what" || note FAIL "$what"
 	what="a Beaver Builder page looks as it does without the bridge"
 	if out=$(same_look "$bb_off" "$page" 2>&1); then note ok "$what"; else note FAIL "$what: $out"; fi
+	check_main_h1s "a Beaver Builder page keeps its main heading" "Old body"
 else
 	note FAIL "a Beaver Builder page renders under the bridge"
 fi
@@ -234,12 +313,33 @@ if not found:
 EOF
 }
 
+# Which <h1>s a block-editor page ends up with, by what it opens with. In the
+# editor, inserting a pattern leaves a copy that names it in its metadata.
 block_content='<!-- wp:pattern {"slug":"mhba/hero"} /-->'
+hero_copy='<!-- wp:group {"metadata":{"categories":["mhba"],"patternName":"mhba/hero-check"}} --><div class="wp-block-group"><!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Copied hero</h1><!-- /wp:heading --></div><!-- /wp:group -->'
+paragraph='<!-- wp:paragraph --><p>Plain text</p><!-- /wp:paragraph -->'
+title="Check page headings"
+check_page_h1s() { # <what> <content> <h1 text>...
+	if check_page check-page-headings "$title" \
+		&& wp post update "$page_id" --post_content="$2" >/dev/null \
+		&& [[ $(status "$url/?page_id=$page_id") == 200 ]]; then
+		check_main_h1s "$1" "${@:3}"
+	else
+		note FAIL "$1: the page does not render"
+	fi
+}
+check_page_h1s "a page opening with a copied hero variant has one <h1> in its main content, the hero's" \
+	$'\n\n'"$hero_copy$paragraph" "Copied hero"
+check_page_h1s "a block-editor page without a hero keeps its title" "$paragraph" "$title"
+check_page_h1s "a block-editor page with a hero further down keeps its title" \
+	"$paragraph$hero_copy" "$title" "Copied hero"
+
 if check_page check-block-editor-page "Check block-editor page" \
 	&& wp post update "$page_id" --post_content="$block_content" >/dev/null \
 	&& [[ $(status "$url/?page_id=$page_id") == 200 ]]; then
 	what="a block-editor page holds the mhba/hero section pattern"
 	has 'Save the date' && note ok "$what" || note FAIL "$what"
+	check_main_h1s "a page opening with the hero has one <h1> in its main content, the hero's" "Save the date"
 	what="a block-editor page's body is in the new look"
 	has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
 	what="the new look's headings use the heading font"
@@ -258,6 +358,7 @@ if post_id=$(wp post create --porcelain --post_type=post --post_status=publish -
 	&& [[ $(status "$url/?p=$post_id") == 200 ]]; then
 	what="a block-editor post keeps the old look"
 	has 'mhba-new-look' && note FAIL "$what" || note ok "$what"
+	check_main_h1s "a block-editor post opening with a hero keeps its title" "Check block-editor post" "Save the date"
 else
 	note FAIL "a block-editor post renders under the bridge"
 fi
@@ -287,7 +388,7 @@ editor_look "$post_id" old "the block editor shows a post in the old look"
 # the theme's own checks must still pass, with the bridge doing nothing.
 if out=$(wp theme activate mhba 2>&1) && out=$(wp eval-file /checks/check-theme.php 2>&1) \
 	&& ! grep -qiE 'PHP (warning|notice|deprecated|fatal)|^(Warning|Notice|Deprecated|Fatal error):' <<<"$out" \
-	&& [[ $(status "$url/?page_id=$page_id") == 200 ]] && ! has 'mhba-new-look'; then
+	&& [[ $(status "$url/?page_id=$page_id") == 200 ]] && ! has 'mhba-new-look' && ! has 'mhba-bridge'; then
 	note ok "the bridge does nothing once the mhba theme is on"
 else
 	note FAIL "the bridge does nothing once the mhba theme is on: $out"
