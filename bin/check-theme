@@ -8,8 +8,9 @@
 # block-editor page's body and in the block editor's canvas for pages, one <h1>
 # in the main content of a page that opens with a hero while every other page
 # and post keeps its title, and nothing at all once the mhba theme is on.
-# The banquet page, built from pages/banquet/: its look, its one <h1> and its
-# links, under the bridge and with the mhba theme on.
+# The banquet page, built from pages/banquet/: its look, its one <h1>, its
+# date, time, venue, prices, links and heading order, under the bridge and with
+# the mhba theme on.
 # Last, the staging mail catcher: email caught and logged on the staging site,
 # sent as usual anywhere else.
 #
@@ -378,6 +379,18 @@ if banquet_content=$(cat pages/banquet/content.html) && check_page banquet "MHBA
 else
 	note FAIL "make the banquet page from pages/banquet/"
 fi
+# The same page with the registration band, its last section, removed, as an
+# editor does after the banquet. Each pattern's outer block is a group that
+# starts with templateLock, so the last such block is the last section.
+band_start='<!-- wp:group {"templateLock"'
+banquet_no_reg_id=""
+if [[ -n "$banquet_id" ]] && check_page banquet-without-registration "MHBA Bee Banquet" \
+	&& wp post update "$page_id" --post_content="${banquet_content%"$band_start"*}" >/dev/null \
+	&& wp post meta update "$page_id" _wp_page_template page-with-hero >/dev/null; then
+	banquet_no_reg_id=$page_id
+else
+	note FAIL "make the banquet page without its registration band"
+fi
 page_id=$block_page_id
 
 # Share tags. The banquet page gets its excerpt and featured image as its README
@@ -409,7 +422,7 @@ share_fixture share-password "Share password" "The secret excerpt." "$graphic_id
 share_fixture share-post "Share post" "A post's excerpt." "$graphic_id" --post_type=post && share_post=$share_id
 
 check_link() { # <look> <link text> <url>: notes whether $page links that text to that URL
-	grep -qE "<a [^>]*href=\"$(sed 's/[.?+]/\\&/g' <<<"$3")\"[^>]*>$2</a>" "$page" \
+	grep -qE "<a [^>]*href=\"$(sed 's/[.?+]/\\&/g' <<<"$3")\"[^>]*>$(sed 's/[.?+$]/\\&/g' <<<"$2")</a>" "$page" \
 		&& note ok "the banquet page $1 links \"$2\" to $3" || note FAIL "the banquet page $1 links \"$2\" to $3"
 }
 # og_tags: the og: meta tags in $page, one "property=content" line each, the
@@ -454,6 +467,17 @@ check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
 	fi
 	check_main_h1s "the banquet page $1 has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
 	check_link "$1" "Register" "https://www.zeffy.com/en-US/ticketing/mhba-bee-banquet--2027"
+	local text
+	for text in "Saturday, February 20, 2027" "5:00–9:00 PM" "Keller Golf Course" \
+		"2168 Maplewood Dr, Maplewood, MN 55109" "MHBA members: \$60" "Non-members: \$80"; do
+		has "$text" && note ok "the banquet page $1 shows \"$text\"" || note FAIL "the banquet page $1 shows \"$text\""
+	done
+	check_link "$1" "Get directions" \
+		"https://www.google.com/maps/dir/?api=1&amp;destination=Keller+Golf+Course%2C+2168+Maplewood+Dr%2C+Maplewood%2C+MN+55109"
+	check_link "$1" "Join MHBA for \$20 before you register and get the member price" "/become_member/"
+	check_heading_order "the banquet page $1 has its headings in order: one <h1>, then <h2>s, no level skipped"
+	check_link "$1" "Visit the Bee Lab" "https://beelab.umn.edu/"
+	check_banquet_bands "$1"
 	check_share_tags "the banquet page $1" "$banquet_id" \
 		"og:title=MHBA Bee Banquet" "og:description=$banquet_excerpt" "og:image=$graphic_url"
 	check_graphic_hidden "the banquet page $1"
@@ -467,6 +491,60 @@ check_banquet_page() { # <look>: what a visitor gets, whichever theme is on
 	check_share_tags "a password-protected page $1 (its excerpt stays private)" "$share_password" \
 		"og:title=Share password" "og:image=$graphic_url"
 	check_share_tags "a post $1" "$share_post"
+}
+# The two closing bands: two Register buttons to the ticketing page, the hero's
+# first and the closing one after the closing prompt, and two bands of different
+# colors, the last not the footer's dark secondary.
+check_banquet_bands() { # <look>
+	local what="the banquet page $1 has a Register button in the hero and another after the closing prompt"
+	local -a regs
+	mapfile -t regs < <(grep -boE '<a [^>]*href="https://www\.zeffy\.com/en-US/ticketing/mhba-bee-banquet--2027"[^>]*>Register</a>' "$page" | cut -d: -f1)
+	local prompt; prompt=$(grep -bo 'Ready to join us?' "$page" | head -1 | cut -d: -f1)
+	local h1; h1=$(grep -bo '<h1[ >]' "$page" | head -1 | cut -d: -f1)
+	if (( ${#regs[@]} == 2 )) && [[ -n "$prompt" && -n "$h1" ]] && (( regs[0] > h1 && regs[0] < prompt && regs[1] > prompt )); then
+		note ok "$what"
+	else
+		note FAIL "$what; found ${#regs[@]} at ${regs[*]:-none}, prompt at ${prompt:-none}"
+	fi
+	what="the banquet page $1 ends with two bands of different colors, the last not the footer's secondary"
+	local -a bands
+	mapfile -t bands < <(grep -oE 'wp-block-group alignfull has-[a-z]+-background-color' "$page" | sed -E 's/.*has-([a-z]+)-background-color/\1/' | tail -2)
+	if (( ${#bands[@]} == 2 )) && [[ "${bands[0]}" != "${bands[1]}" && "${bands[1]}" != secondary ]]; then
+		note ok "$what"
+	else
+		note FAIL "$what; found: ${bands[*]:-none}"
+	fi
+}
+# What is left once the registration band is removed.
+check_banquet_without_registration() { # <look>
+	local what="the banquet page $1 holds up without its registration band"
+	if [[ -z "$banquet_no_reg_id" || $(status "$url/?page_id=$banquet_no_reg_id") != 200 ]]; then
+		note FAIL "$what: it renders"; return
+	fi
+	check_main_h1s "the banquet page $1 without its registration band has one <h1> in its main content, the hero's" "MHBA Bee Banquet"
+	local -a regs bands
+	mapfile -t regs < <(grep -oE '<a [^>]*href="https://www\.zeffy\.com/en-US/ticketing/mhba-bee-banquet--2027"[^>]*>Register</a>' "$page")
+	mapfile -t bands < <(grep -oE 'wp-block-group alignfull has-[a-z]+-background-color' "$page" | sed -E 's/.*has-([a-z]+)-background-color/\1/' | tail -1)
+	if (( ${#regs[@]} == 1 )) && ! has 'Ready to join us?' && has 'Annual Auction' && has 'href="https://beelab.umn.edu/"' \
+		&& [[ "${bands[0]:-}" != secondary ]]; then
+		note ok "$what: the hero's Register button and the auction band stay, and the page doesn't end on the footer's color"
+	else
+		note FAIL "$what; Register buttons: ${#regs[@]}, last band: ${bands[*]:-none}"
+	fi
+}
+check_heading_order() { # <what>: notes whether the headings in $page's main content never skip a level
+	local out
+	if out=$(python3 - "$page" <<'PYEOF'
+import re, sys
+html = open(sys.argv[1]).read()
+main = re.split(r"</main>|<footer", html)[0]  # the old theme may have no <main>
+start = main.find('<h1 class="wp-block-heading')  # the hero's; the old theme's own title is hidden
+levels = [int(m) for m in re.findall(r"<h([1-6])[ >]", main[start:])] if start >= 0 else []
+ok = levels[:1] == [1] and 1 not in levels[1:] and all(b <= a + 1 for a, b in zip(levels, levels[1:])) and 2 in levels
+print(" ".join(f"h{l}" for l in levels) or "none")
+sys.exit(0 if ok else 1)
+PYEOF
+); then note ok "$1"; else note FAIL "$1; found: $out"; fi
 }
 check_banquet_page "under the bridge"
 if [[ -n "$bb_id" ]]; then
@@ -490,6 +568,7 @@ what="the bridge hands share tags to new-look pages only, using the theme's code
 status "$url/?page_id=$banquet_id" >/dev/null
 what="the banquet page's body is in the new look"
 has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
+check_banquet_without_registration "under the bridge"
 
 # The block editor's canvas, read from the settings WordPress hands it.
 editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the post in that look
@@ -526,6 +605,7 @@ what="the bridge adds no share tags of its own once the mhba theme is on"
 [[ $(wp eval 'echo has_filter( "mhba_share_tags_apply" ) ? "yes" : "no";' 2>&1) == no ]] && note ok "$what" || note FAIL "$what"
 
 check_banquet_page "with the mhba theme on"
+check_banquet_without_registration "with the mhba theme on"
 
 # The staging mail catcher: see wp-content/mu-plugins/README.md.
 send_check_mail() {
