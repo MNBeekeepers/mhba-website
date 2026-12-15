@@ -52,7 +52,7 @@ Editors fill patterns with content but don't restyle them.
 
 ## Checking it
 
-`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end, then checks the [bridge plugin](../../plugins/mhba-bridge/README.md). `bin/check-theme --keep` leaves it running, so you can check block validity in the editor with `tests/editor/validate-blocks.js`. What CI runs is in [`ci.yml`](../../../.github/workflows/ci.yml).
+`bin/lint` enforces the token and pattern rules above, including the content-only lock. `bin/check-theme` switches the theme on in a throwaway WordPress and checks the token slugs, the lock and the front end, then checks the [bridge plugin](../../plugins/mhba-bridge/README.md). It also opens the editor and fails on any block the editor finds invalid. `bin/check-theme --keep` leaves it running, so you can look at the pages yourself. What CI runs is in [`ci.yml`](../../../.github/workflows/ci.yml).
 
 ## Trying it locally
 

@@ -1,13 +1,13 @@
 // Lists every invalid block in the mhba theme's templates, template parts and
 // section patterns, and in the banquet page, the way the editor sees them.
 //
-// Run `bin/check-theme --keep`, log in to the site editor it prints
-// (admin / admin), open the browser console and paste this whole file. It
-// parses each template and part whose theme is mhba, and each pattern whose
-// name starts with mhba/, and the page at the slug banquet, which
-// bin/check-theme builds from pages/banquet/, with wp.blocks.parse, and walks
-// every block's isValid. A block the editor does not know (core/missing) counts
-// as invalid.
+// bin/check-theme runs this through run-validate-blocks.js. To run it by hand,
+// paste this whole file into the site editor's browser console.
+//
+// It parses each template and part whose theme is mhba, each pattern whose name
+// starts with mhba/, and the page at the slug banquet, which bin/check-theme
+// builds from pages/banquet/, with wp.blocks.parse, and walks every block's
+// isValid. A block the editor does not know (core/missing) counts as invalid.
 //
 // It ends with "validate-blocks: no invalid blocks in N items" when all is
 // well, or a table of the invalid blocks.

@@ -35,6 +35,7 @@ services:
   cli:
     image: wordpress:cli
     profiles: ["cli"]
+    command: ["sleep", "infinity"] # bin/check-theme keeps one running; "run --rm cli wp ..." still works
     user: "33:33"
     depends_on:
       - db

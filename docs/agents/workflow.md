@@ -7,11 +7,9 @@ Every change follows [WORKFLOW.md](https://github.com/quilaho/dev-workflow/blob/
 `bash scripts/check` runs this repo's two checks:
 
 - `bin/lint`: fast, no WordPress.
-- `bin/check-theme`: starts WordPress in Docker and checks the theme.
+- `bin/check-theme`: starts WordPress in Docker and checks the theme, the bridge plugin and the banquet page, including whether the editor finds every block valid.
 
 `bin/test-lint` tests `bin/lint` itself against `tests/lint/`. Run it when `bin/lint` changed. For every new rule or fixed rule bug, add a fixture for every way the rule could be fooled, not just the obvious failure.
-
-No script checks block validity in the editor. When a pattern, template or part changed, run `bin/check-theme --keep`, log in to the site editor it prints, and paste `tests/editor/validate-blocks.js` into the browser console. It must report no invalid blocks before the PR is ready.
 
 Which jobs CI runs is in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
 
