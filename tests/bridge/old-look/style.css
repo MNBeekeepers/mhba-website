@@ -3,3 +3,84 @@ Theme Name: Old look (test stand-in)
 Description: A bare classic theme that stands in for Beaver Builder Theme in bin/check-theme, so the bridge plugin can be checked under a classic theme. Never deployed.
 Version: 0.0.0
 */
+
+/*
+ * Beaver Builder Theme 1.7.19's rules that reach the body of a block-built
+ * page, as the live site served them on December 16, 2026. Copied, not tidied:
+ * their specificity and order are what the bridge plugin is checked against.
+ */
+
+/* css/base.min.css */
+figure{margin:1em 40px}
+*{box-sizing:border-box}
+*:before,*:after{box-sizing:border-box}
+html{font-size:10px}
+body{margin:0;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:14px;line-height:1.42857143;color:#333;background-color:#fff}
+a{color:#337ab7;text-decoration:none}
+a:hover,a:focus{color:#23527c;text-decoration:underline}
+figure{margin:0}
+img{border:0;vertical-align:middle}
+h1,h2,h3,h4,h5,h6{font-family:inherit;font-weight:500;line-height:1.1;color:inherit}
+h1,h2,h3{margin-top:20px;margin-bottom:10px}
+h4,h5,h6{margin-top:10px;margin-bottom:10px}
+p{margin:0 0 10px}
+ul,ol{margin-top:0;margin-bottom:10px}
+ul ul,ol ul,ul ol,ol ol{margin-bottom:0}
+.container{padding-right:15px;padding-left:15px;margin-right:auto;margin-left:auto}
+@media (min-width:768px){.container{width:750px}}
+@media (min-width:992px){.container{width:970px}}
+@media (min-width:1200px){.container{width:1170px}}
+.row{margin-right:-15px;margin-left:-15px}
+.col-md-12{position:relative;min-height:1px;padding-right:15px;padding-left:15px}
+@media (min-width:992px){.col-md-12{float:left;width:100%}}
+.clearfix:before,.clearfix:after,.container:before,.container:after,.row:before,.row:after{content:" ";display:table}
+.clearfix:after,.container:after,.row:after{clear:both}
+
+/* The stylesheet it generates under wp-content/uploads/bb-theme/ */
+body{background-color:#fff;color:#222;font-family:"system-ui",-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Ubuntu,Arial,sans-serif;font-size:16px;font-weight:400;line-height:1.6;font-style:normal;padding:0;word-wrap:break-word}
+h1,h2,h3,h4,h5,h6{color:#500;font-family:"system-ui",-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Ubuntu,Arial,sans-serif;font-weight:400;line-height:1.4;text-transform:none;font-style:normal}
+h1{font-size:32px;line-height:1.4;letter-spacing:0px;color:#500}
+h2{font-size:28px;line-height:1.4;letter-spacing:0px}
+h3{font-size:24px;line-height:1.4;letter-spacing:0px}
+a{color:#1e73be;text-decoration:none}
+a:hover{color:#8224e3;text-decoration:underline}
+img{max-width:100%;height:auto}
+.container{padding-left:20px;padding-right:20px}
+.fl-page-content{background-color:#fff}
+.fl-content{margin:20px 0}
+.fl-post img{max-width:100%}
+@media (min-width:768px){
+.container{padding-left:40px;padding-right:40px;width:auto}
+.fl-content{margin:40px 0}
+}
+@media (min-width:992px){
+.container{padding-left:0;padding-right:0;width:900px}
+.fl-full-width .container{padding-left:40px;padding-right:40px;width:auto}
+.fl-content{margin:40px 0}
+}
+@media (min-width:1100px){
+.container{width:1200px;max-width:90%}
+.fl-full-width .container{padding-left:0;padding-right:0;width:1200px}
+}
+body.has-blocks .fl-post-content>.alignwide{max-width:1100px}
+body.fl-full-width.has-blocks:not(.fl-has-sidebar) .fl-post-content .alignfull{margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);width:auto;max-width:100vw}
+body.fl-full-width.has-blocks .fl-post-content .wp-block-group.alignwide,body.fl-full-width.has-blocks .fl-post-content .wp-block-group.alignfull{margin-left:0;margin-right:0}
+body.fl-full-width.has-blocks .fl-post-content .wp-block-group.alignwide .wp-block-list,body.fl-full-width.has-blocks .fl-post-content .wp-block-group.alignfull .wp-block-list{padding-inline:0px}
+body.fl-full-width.has-blocks .fl-post-content .wp-block-group.alignwide .wp-block-list li,body.fl-full-width.has-blocks .fl-post-content .wp-block-group.alignfull .wp-block-list li{list-style-position:inside}
+body.fl-full-width.has-blocks:not(.fl-has-sidebar) .fl-post-content .wp-block-group.alignfull,body.fl-full-width.has-blocks:not(.fl-has-sidebar) .fl-post-content .wp-block-group.alignfull.wp-block-group-is-layout-flex,body.fl-full-width.has-blocks:not(.fl-has-sidebar) .fl-post-content .wp-block-group.alignfull.wp-block-group-is-layout-grid{margin-left:calc(-100vw / 2 + 100% / 2);margin-right:calc(-100vw / 2 + 100% / 2)}
+body.has-blocks .fl-post-content>.alignfull,body.fl-full-width.page-template-tpl-sidebar.has-blocks .fl-post-content .alignfull{margin:1.5em 0;max-width:100%}
+body.has-blocks .fl-post-content .alignwide{margin-left:-5%;margin-right:-5%;width:auto;max-width:100vw}
+body.has-blocks .fl-post-content ul,body.has-blocks .fl-post-content ol{margin:1.5em 0;list-style-position:outside}
+body.has-blocks .fl-post-content .alignwide ul,body.has-blocks .fl-post-content .alignfull ul,body.has-blocks .fl-post-content .alignwide ol,body.has-blocks .fl-post-content .alignfull ol{max-width:100%}
+body.has-blocks .fl-post-content li{list-style-position:outside}
+.wp-block-button .wp-block-button__link{font-size:16px;line-height:1.2}
+@media (max-width:767px){
+body{font-size:16px;line-height:1.5}
+h1{font-size:26px;line-height:1.4;letter-spacing:0px}
+h2{font-size:23px;line-height:1.4;letter-spacing:0px}
+h3{font-size:20px;line-height:1.4;letter-spacing:0px}
+}
+
+/* The stand-in's own header and footer. The rem size shows a change to the root font size. */
+.old-look-header,.old-look-footer{padding:1rem 2rem}
+.old-look-header a{font-size:1.6rem}

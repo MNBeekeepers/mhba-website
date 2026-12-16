@@ -243,12 +243,17 @@ function mhba_bridge_opens_with_hero( $post ) {
 }
 
 /**
- * theme.json's styles, with the layout rules its settings call for, moved
- * inside $scope so they reach only what $scope wraps.
+ * theme.json's styles and tokens, with the layout rules its settings call for,
+ * moved inside $scope so they reach only what $scope wraps.
  *
  * WordPress writes them for a block theme, where the page's root is :root,
  * body or .wp-site-blocks. Each of those becomes $scope, and every other
  * selector gets $scope in front of it.
+ *
+ * Sizes are in px, at the 16px to the rem the tokens are written for. Beaver
+ * Builder Theme makes a rem 10px, and changing that back would resize the header
+ * and footer. The tokens' variables are set again here for the same reason: the
+ * ones WordPress prints for the whole page are in rem.
  *
  * @param string $scope The selector of the element holding the new look.
  */
@@ -257,13 +262,28 @@ function mhba_bridge_new_look_css( $scope ) {
 	if ( empty( $data['styles'] ) ) {
 		return '';
 	}
+	// What theme.json leaves to the browser and to WordPress, and Beaver Builder
+	// Theme changes: the underline on links, and WordPress's defaults for buttons.
+	$defaults = array(
+		'link'   => array( 'typography' => array( 'textDecoration' => 'underline' ) ),
+		'button' => WP_Theme_JSON_Resolver::get_core_data()->get_raw_data()['styles']['elements']['button'] ?? array(),
+	);
+
+	$data['styles'] = array_replace_recursive( array( 'elements' => $defaults ), $data['styles'] );
 	// Core drops block styles from theme.json output while it loads block CSS
 	// on demand; these must be complete.
 	$filtered = remove_filter( 'wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes' );
-	$css      = ( new WP_Theme_JSON( $data, 'theme' ) )->get_stylesheet( array( 'styles' ), array( 'theme' ) );
+	$css      = ( new WP_Theme_JSON( $data, 'theme' ) )->get_stylesheet( array( 'variables', 'styles' ), array( 'theme' ) );
 	if ( $filtered ) {
 		add_filter( 'wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes' );
 	}
+	$css = preg_replace_callback(
+		'/(\d*\.?\d+)rem\b/',
+		static function ( $size ) {
+			return 16 * (float) $size[1] . 'px';
+		},
+		$css
+	);
 	return mhba_bridge_scope_css( $css, $scope );
 }
 
@@ -271,8 +291,13 @@ function mhba_bridge_new_look_css( $scope ) {
  * Moves every rule of $css inside $scope, including rules nested in at-rules
  * such as @media.
  *
+ * Every rule gains one class's worth of specificity, so they rank among
+ * themselves as before. :root has that much of its own, so it becomes $scope
+ * twice over. Without that, the rules for links and buttons pointed at would
+ * lose to the plain ones, and to Beaver Builder Theme's a:hover.
+ *
  * @param string $css   The CSS.
- * @param string $scope The selector to move it inside.
+ * @param string $scope The selector to move it inside: one class.
  */
 function mhba_bridge_scope_css( $css, $scope ) {
 	$out = '';
@@ -290,8 +315,9 @@ function mhba_bridge_scope_css( $css, $scope ) {
 		} else {
 			$selectors = array_map(
 				static function ( $selector ) use ( $scope ) {
-					$scoped = preg_replace( '/:root(?![\w-])|(?<![\w.#-])body(?![\w-])|\.wp-site-blocks(?![\w-])/', $scope, $selector, -1, $count );
-					return $count ? $scoped : $scope . ' ' . $selector;
+					$selector = preg_replace( '/:root(?![\w-])/', $scope . $scope, $selector, -1, $roots );
+					$scoped   = preg_replace( '/(?<![\w.#-])body(?![\w-])|\.wp-site-blocks(?![\w-])/', $scope, $selector, -1, $count );
+					return $roots || $count ? $scoped : $scope . ' ' . $selector;
 				},
 				mhba_bridge_split_selectors( $prelude )
 			);
@@ -326,7 +352,8 @@ function mhba_bridge_split_selectors( $list ) {
 }
 
 /**
- * On a page in the new look, the stylesheet for its body.
+ * On a page in the new look, the stylesheet for its body. It comes after Beaver
+ * Builder Theme's stylesheets, so it wins where a rule of theirs ranks the same.
  */
 add_action(
 	'wp_enqueue_scripts',
@@ -337,13 +364,20 @@ add_action(
 		wp_register_style( 'mhba-bridge-new-look', false, array(), null );
 		wp_add_inline_style( 'mhba-bridge-new-look', mhba_bridge_new_look_css( '.mhba-new-look' ) );
 		wp_enqueue_style( 'mhba-bridge-new-look' );
-	}
+	},
+	PHP_INT_MAX
 );
 
 /**
- * On a page that opens with a hero, hides the page title Beaver Builder Theme
- * prints above the content, so the hero's heading is the page's only <h1>.
- * display: none hides it from screen readers too.
+ * On a page that opens with a hero, fits what Beaver Builder Theme puts around
+ * the content to it:
+ *
+ * - Hides the page title printed above the content, so the hero's heading is the
+ *   page's only <h1>. display: none hides it from screen readers too.
+ * - Lets every wrapper around the new look be as wide as the window, with no
+ *   margin above the hero, as the theme itself does for a Beaver Builder page.
+ *   Full-width sections then need no 100vw, which counts the scrollbar and makes
+ *   the page scroll sideways. The header and footer are outside #fl-main-content.
  */
 add_action(
 	'wp_enqueue_scripts',
@@ -351,12 +385,13 @@ add_action(
 		if ( ! is_singular() || ! mhba_bridge_opens_with_hero( get_queried_object() ) ) {
 			return;
 		}
-		wp_register_style( 'mhba-bridge-page-title', false, array(), null );
+		wp_register_style( 'mhba-bridge-hero-page', false, array(), null );
 		wp_add_inline_style(
-			'mhba-bridge-page-title',
+			'mhba-bridge-hero-page',
 			sprintf( '#fl-post-%d > .fl-post-header { display: none; }', get_queried_object_id() )
+			. ' #fl-main-content :has(.mhba-new-look) { float: none; width: auto; max-width: none; margin: 0; padding: 0; }'
 		);
-		wp_enqueue_style( 'mhba-bridge-page-title' );
+		wp_enqueue_style( 'mhba-bridge-hero-page' );
 	}
 );
 
@@ -374,6 +409,24 @@ add_filter(
 		return '<div class="mhba-new-look">' . $content . '</div>';
 	},
 	20
+);
+
+/**
+ * On a page in the new look, turns off Beaver Builder Theme's own block styles,
+ * which set widths, margins and list indents of their own. All of them hang on
+ * the body class has-blocks, and all are for the page's content, so the header
+ * and footer don't change. Taking the class off works however the theme words
+ * those rules: it writes them again whenever its settings are saved.
+ */
+add_filter(
+	'body_class',
+	static function ( $classes ) {
+		if ( ! is_singular() || ! mhba_bridge_is_new_look( get_queried_object() ) ) {
+			return $classes;
+		}
+		return array_values( array_diff( $classes, array( 'has-blocks' ) ) );
+	},
+	PHP_INT_MAX
 );
 
 /**
