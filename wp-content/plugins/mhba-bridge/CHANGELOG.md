@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1]
+
+### Fixed
+
+- Makes the banquet page's body look under Beaver Builder Theme as it does in the mhba theme: text and spacing at their full size, sections as wide as the window with no sideways scrolling, the hero and lists in their columns, list items indented, and links and buttons in the new look's styles (#32)
+
 ## [0.1.0]
 
 ### Added

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: MHBA bridge
  * Description: Shows the banquet page in the mhba block theme's new look while Beaver Builder Theme is still active. Temporary: remove it at the cutover, when the mhba theme is switched on.
- * Version: 0.1.0
+ * Version: 0.1.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: Minnesota Hobby Beekeepers Association
