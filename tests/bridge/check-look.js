@@ -5,10 +5,11 @@
 //   node check-look.js look <page URL> <theme.json>
 //     Checks the page's body. Prints an "ok" or "FAIL" line for each check.
 //   node check-look.js describe <page URL> <selector>
-//     Prints the box and the styles of every element inside what the selector
-//     finds, one to a line, with links as they are when pointed at and focused
-//     too, and what the selector finds itself. "body" stands for the page's body, under the bridge or the mhba theme,
-//     and prints only the styles that show. bin/check-theme compares two of these.
+//     Prints the box and the styles of what the selector finds and of every
+//     element inside it, one to a line, with links as they are when pointed at
+//     and focused too. bin/check-theme compares two of these. The selector "body"
+//     stands for what is inside the page's body, under the bridge or the mhba
+//     theme, and prints only the styles that show.
 //   node check-look.js editor <site URL> <page ID> <theme.json>
 //     Checks the text sizes in the page's block editor, as an administrator.
 //
@@ -152,8 +153,9 @@ const visible = ['color', 'background-color', 'background-image', 'font-family',
 	'box-shadow', 'object-fit', 'opacity', 'outline-style', 'visibility'];
 
 // An element's box and styles, as one line. Custom properties are left out: they
-// show nothing until a style uses them, and that style is compared. Positions count from the top of the
-// part described: the header above the body differs between themes. Run in the page.
+// show nothing until a style uses them, and that style is compared. Positions
+// count from the top of the part described: the header above the body differs
+// between themes. Run in the page.
 function describeElement(el, [state, root, names]) {
 	const style = getComputedStyle(el);
 	const { left, top, width, height } = el.getBoundingClientRect();
