@@ -13,6 +13,10 @@ Every change follows [WORKFLOW.md](https://github.com/quilaho/dev-workflow/blob/
 
 Which jobs CI runs is in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
 
+## Looking before review
+
+A change to how a page looks ends station 6 with Q's look, before review. Run `bin/check-theme --keep`, then give Q screenshots and the page's URL that it prints. It is left on the mhba theme; the URL and the WP-CLI command it prints show how to see the page under the bridge instead. Review starts once Q says the page looks right. Proposed for the Standard in [quilaho/dev-workflow#99](https://github.com/quilaho/dev-workflow/issues/99).
+
 ## Theme
 
 Changes to design tokens, section patterns or templates follow [`wp-content/themes/mhba/README.md`](../../wp-content/themes/mhba/README.md).

@@ -618,7 +618,7 @@ done
 # An older mhba theme, installed before share tags, has no inc/share-tags.php:
 # the bridge must skip it rather than fatal.
 what="the bridge copes with an installed mhba theme that has no share-tags file"
-if out=$(wp eval 'mkdir( "/tmp/old-mhba" ); mkdir( "/tmp/old-mhba/mhba" );
+if out=$(wp eval 'wp_mkdir_p( "/tmp/old-mhba/mhba" ); // already there when a --keep run is run again
 	file_put_contents( "/tmp/old-mhba/mhba/style.css", "/*\nTheme Name: mhba\n*/" );
 	var_dump( mhba_bridge_load_share_tags( new WP_Theme( "mhba", "/tmp/old-mhba" ) ) );' 2>&1) \
 	&& grep -qx 'bool(false)' <<<"$out" && ! grep -qiE 'warning|notice|fatal' <<<"$out"; then
