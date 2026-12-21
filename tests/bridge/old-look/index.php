@@ -17,6 +17,7 @@
 <body <?php body_class(); ?>>
 <header class="old-look-header"><h1>Old header</h1><a href="/">Home</a></header>
 <div id="fl-main-content" class="fl-page-content" itemprop="mainContentOfPage" role="main">
+<div class="fl-content-full container"><div class="row"><div class="fl-content col-md-12">
 <?php
 while ( have_posts() ) {
 	the_post();
@@ -34,7 +35,8 @@ while ( have_posts() ) {
 	<?php
 }
 ?>
-</div>
+</div></div></div>
+</div><!-- .fl-page-content -->
 <footer class="old-look-footer"><h2>Old footer</h2></footer>
 <?php wp_footer(); ?>
 </body>

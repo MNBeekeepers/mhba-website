@@ -6,7 +6,9 @@
 # Then the bridge plugin, under a stand-in classic theme: the new look in the
 # body of the page at /banquet/ and in its block editor, with one <h1> when it
 # opens with a hero; every other page and post, and its editor, the same with the
-# bridge as without it; and nothing at all once the mhba theme is on.
+# bridge as without it; and nothing at all once the mhba theme is on. In a
+# headless browser, with Beaver Builder Theme's styles in the stand-in, the
+# banquet page's body looks as it does with the mhba theme on.
 # The banquet page, built from pages/banquet/: its look, its one <h1>, its
 # date, time, venue, prices, links and heading order, under the bridge and with
 # the mhba theme on.
@@ -39,7 +41,8 @@ note() { printf '%s %s\n' "$1" "$2"; [[ "$1" == FAIL ]] && fail=1; return 0; }
 
 page=$(mktemp)
 others=$(mktemp -d)
-cleanup() { rm -rf "$page" "$others"; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
+browser="$project-browser"
+cleanup() { rm -rf "$page" "$others"; docker rm -f "$browser" >/dev/null 2>&1 || true; $keep || "${compose[@]}" down -v >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 die() { printf 'FAIL %s\n' "$1"; [[ -n "${2:-}" ]] && printf '%s\n' "$2"; exit 1; }
@@ -61,6 +64,16 @@ if ! wp core is-installed >/dev/null 2>&1; then
 		--admin_email=admin@example.com --skip-email 2>&1) || die "WordPress install failed" "$out"
 fi
 echo "WordPress $(wp core version)"
+
+# A headless browser for what only a browser can tell. The image and the package
+# hold the same Playwright version, or it finds no browser.
+playwright=1.57.0
+in_browser() { docker exec "$browser" timeout 180 node "$@" 2>&1; } # <script under tests/> [args...]
+docker rm -f "$browser" >/dev/null 2>&1 || true # one an interrupted run left behind
+out=$(docker run -d --rm --init --name "$browser" --network host -e NODE_PATH=/tmp/node_modules -v "$PWD/tests:/tests:ro" \
+	-v "$PWD/wp-content/themes/mhba/theme.json:/theme.json:ro" -w /tmp "mcr.microsoft.com/playwright:v${playwright}-noble" sleep infinity 2>&1) \
+	&& out=$(docker exec "$browser" npm install --silent --no-audit --no-fund "playwright@${playwright}" 2>&1) \
+	|| die "could not start the headless browser" "$out"
 
 if out=$(wp theme activate mhba 2>&1); then note ok "theme switches on"; else note FAIL "theme switches on: $out"; fi
 
@@ -405,7 +418,13 @@ banquet_closing_prompt='Ready to join us?' # the registration band's heading
 # is set as post meta because only the mhba theme has it.
 banquet_id=""
 banquet_excerpt=$(cat pages/banquet/excerpt.txt 2>/dev/null) || banquet_excerpt=""
-if banquet_content=$(cat pages/banquet/content.html) && check_page banquet "MHBA Bee Banquet" \
+photo_id=$(wp media import /reference/banquet-bee-photo.jpg --porcelain 2>/dev/null) || photo_id=""
+photo_url=""
+[[ -n "$photo_id" ]] && photo_url=$(wp post get "$photo_id" --field=guid)
+no_photo='<img alt=""'
+if banquet_content=$(cat pages/banquet/content.html) && [[ -n "$photo_url" && "$banquet_content" == *"$no_photo"* ]] \
+	&& banquet_content=${banquet_content/"$no_photo"/"<img src=\"$photo_url\" alt=\"Honey bee carrying yellow pollen, standing on a white daisy\""} \
+	&& check_page banquet "MHBA Bee Banquet" \
 	&& wp post update "$page_id" --post_content="$banquet_content" --post_excerpt="$banquet_excerpt" >/dev/null \
 	&& wp post meta update "$page_id" _wp_page_template page-with-hero >/dev/null; then
 	banquet_id=$page_id
@@ -614,6 +633,37 @@ what="the banquet page's body is in the new look"
 	&& has '<div class="mhba-new-look">' && has 'mhba-bridge-new-look-inline-css' && note ok "$what" || note FAIL "$what"
 check_banquet_without_registration "under the bridge"
 
+# How the banquet page looks, in a browser. tests/bridge/check-look.js says what
+# it checks and what it leaves out.
+look() { # <where> <check-look.js args...>: notes each check it prints, named for where the page is
+	local line out done=true
+	out=$(in_browser /tests/bridge/check-look.js "${@:2}") || done=false
+	[[ -n "$out" ]] || done=false
+	while read -r line; do
+		case "$line" in
+			"ok "*) note ok "$1, ${line#ok }" ;;
+			"FAIL "*) note FAIL "$1, ${line#FAIL }" ;;
+			*) done=false ;;
+		esac
+	done <<<"$out"
+	$done || note FAIL "$1, the look checks finish: $out"
+}
+describe() { # <file> <selector>: what the browser shows of that part of the banquet page
+	in_browser /tests/bridge/check-look.js describe "$url/?page_id=$banquet_id" "$2" >"$others/$1"
+}
+same_look() { # <what> <file> <file>: notes whether two descriptions match
+	local out
+	if out=$(diff "$others/$2" "$others/$3"); then note ok "$1"; else note FAIL "$1; differs: $(cut -c1-500 <<<"$out" | head -8)"; fi
+}
+look "under the bridge" look "$url/?page_id=$banquet_id" /theme.json
+look "under the bridge" editor "$url" "$banquet_id" /theme.json
+what="the banquet page's header and footer look the same with the bridge as without it"
+around='.old-look-header,.old-look-footer'
+if describe body.bridge body && describe around.with "$around" \
+	&& wp plugin deactivate mhba-bridge >/dev/null && describe around.without "$around"; then same_look "$what" around.without around.with
+else note FAIL "$what: $(tail -qn 1 "$others"/body.bridge "$others"/around.* 2>&1 | cut -c1-500)"; fi
+wp plugin activate mhba-bridge >/dev/null 2>&1 || note FAIL "the bridge plugin switches on again"
+
 # The banquet page's block editor: the new look in its canvas, the tokens and the
 # editor lock in its settings.
 editor_look() { # <post id> <new|old> <what>: notes whether the canvas shows the post in that look
@@ -659,16 +709,16 @@ wp plugin is-active mhba-bridge \
 
 check_banquet_page "with the mhba theme on"
 check_other_share_tags "with the mhba theme on"
+look "with the mhba theme on" look "$url/?page_id=$banquet_id" /theme.json # so the checks themselves are right
+what="the banquet page's body looks the same under the bridge as with the mhba theme on"
+if describe body.mhba body; then same_look "$what" body.mhba body.bridge
+else note FAIL "$what: $(tail -n 1 "$others/body.mhba" | cut -c1-500)"; fi
 check_banquet_without_registration "with the mhba theme on"
 
 # Every block the editor would call invalid, in the theme's templates, parts and
-# patterns and in the banquet page. The image and the package hold the same
-# Playwright version, or it finds no browser.
-playwright=1.57.0
+# patterns and in the banquet page.
 what="the editor finds no invalid blocks"
-if out=$(docker run --rm --network host -e NODE_PATH=/tmp/node_modules -v "$PWD/tests/editor:/editor:ro" -w /tmp \
-	"mcr.microsoft.com/playwright:v${playwright}-noble" \
-	timeout 180 sh -c "npm install --silent --no-audit --no-fund playwright@${playwright} && node /editor/run-validate-blocks.js $url" 2>&1); then
+if out=$(in_browser /tests/editor/run-validate-blocks.js "$url"); then
 	note ok "$what: ${out##*$'\n'}"
 else
 	note FAIL "$what: $out"
